@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import re
 
+import qvalue
+
 CREST_IDS = [
     "venom", "flame", "frost", "thunder", "swift", "brutal", "soul", "mark",
     "timing", "ward", "earth", "blood", "gravity", "greed", "haste", "wither",
@@ -48,37 +50,23 @@ def parse_grants(text: str):
 
 
 def parse_affix_block(q: str):
+    raw = qvalue.parse_const(q, "AFFIXES")
     result = {}
-    for line in block_lines(q, r"\d+ 57 AFFIXES 84 28 75"):
-        m = re.match(r"\d+ '([a-z0-9_]+)' 84 75 'tier' 84 '([a-z]+)'", line)
-        if not m:
+    for key, spec in raw.items():
+        if not isinstance(spec, dict):
             continue
-        key, tier = m.groups()
-        text = re.search(r"'text' 84 '([A-Z0-9_]+)'", line)
-        minimum = re.search(r"'min' 84 (\S+)", line)
-        maximum = re.search(r"'max' 84 (\S+)", line)
-        step = re.search(r"'step' 84 (\S+)", line)
-        slots = re.search(r"'slots' 84 73 (.*?) 74", line)
-        only = re.search(r"'only' 84 '([a-z]+)'", line)
-        signed = re.search(r"'signed' 84 (\d+)", line)
-
-        def num(match):
-            if not match:
-                return None
-            raw = match.group(1)
-            if "." in raw or "e" in raw or "E" in raw:
-                return float(raw)
-            return signed_int(raw)
-
         result[key] = {
-            "tier": tier,
-            "textKey": text.group(1) if text else None,
-            "min": num(minimum),
-            "max": num(maximum),
-            "step": num(step),
-            "slots": re.findall(r"'([a-z]+)'", slots.group(1)) if slots else None,
-            "only": only.group(1) if only else None,
-            "signed": bool(int(signed.group(1))) if signed else False,
+            "tier": spec.get("tier"),
+            "textKey": spec.get("text") or spec.get("textKey"),
+            "min": spec.get("min"),
+            "max": spec.get("max"),
+            "step": spec.get("step"),
+            "slots": spec.get("slots"),
+            "only": spec.get("only"),
+            "signed": bool(spec.get("signed")),
+            "behavior": spec.get("behavior"),
+            "effects": spec.get("effects") or {},
+            "element": spec.get("element"),
         }
     return result
 
@@ -123,21 +111,189 @@ def parse_items(q: str, slots):
         if not m:
             continue
         key, slot, kind = m.groups()
-        if slot not in slots or "'legend' 84" in line or "'hidden' 84" in line:
+        if slot not in slots or ":" in key:
             continue
-        if "'shelved' 84" in line or ":" in key:
+        # Parse the item dictionary from the same token line so the base
+        # stats and the legend/hidden flags come from the game data.
+        try:
+            tokens = qvalue._TOKENS.findall(line.partition(" ")[2])
+            parsed_key, pos = qvalue.parse_value(tokens, 0)
+            if parsed_key != key or tokens[pos] != "84":
+                continue
+            item = qvalue.parse_value(tokens, pos + 1)[0]
+        except Exception:
             continue
-        of = re.search(r"'of' 84 '([a-z0-9_]+)'", line)
-        material = re.search(r"'material' 84 '([a-z_]+)'", line)
-        trait = re.search(r"'trait' 84 '([A-Z0-9_]+)'", line)
+        if not isinstance(item, dict) or item.get("hidden") or item.get("shelved"):
+            continue
         result[key] = {
             "slot": slot,
             "kind": kind,
-            "of": of.group(1) if of else "",
-            "material": material.group(1) if material else "",
-            "traitKey": trait.group(1) if trait else "",
+            "of": str(item.get("of") or ""),
+            "material": str(item.get("material") or ""),
+            "traitKey": str(item.get("trait") or ""),
+            "baseStats": item.get("base") if isinstance(item.get("base"), dict) else {},
+            "legend": bool(item.get("legend")),
+            "legendKey": str(item.get("legend") or ""),
         }
     return result
+
+
+def parse_gem_meta(q: str):
+    result = {}
+    pattern = re.compile(
+        r"^\d+ '([a-z0-9_]+)' 84 75 'type' 84 '([a-z_]+)'"
+    )
+    for line in q.splitlines():
+        m = pattern.match(line)
+        if not m:
+            continue
+        branch = re.search(r"'branch' 84 '([a-z0-9_]+)'", line)
+        fits = re.search(r"'fits' 84 '([a-z_]+)'", line)
+        form = re.search(r"'form' 84 '([a-z_]+)'", line)
+        theme = re.search(r"'theme' 84 '([a-z_]+)'", line)
+        role = re.search(r"'role' 84 '([a-z_]+)'", line)
+        def string_array(field):
+            found = re.search(r"'" + field + r"' 84 73 (.*?)74", line)
+            return re.findall(r"'([a-z0-9_]+)'", found.group(1)) if found else []
+        def number_array(field):
+            tokens = qvalue._TOKENS.findall(line)
+            marker = "'" + field + "'"
+            for index, token in enumerate(tokens):
+                if token != marker:
+                    continue
+                if index + 2 >= len(tokens) or tokens[index + 1] != "84":
+                    continue
+                try:
+                    values, _ = qvalue.parse_value(tokens, index + 2)
+                    return values if isinstance(values, list) else []
+                except Exception:
+                    return []
+            return []
+        result[m.group(1)] = {
+            "type": m.group(2),
+            "branch": branch.group(1) if branch else "",
+            "fits": fits.group(1) if fits else "all",
+            "form": form.group(1) if form else "",
+            "theme": theme.group(1) if theme else "",
+            "role": role.group(1) if role else "",
+            "values": number_array("values"),
+            "crests": string_array("crests"),
+            "needs": string_array("needs"),
+            "provides": string_array("provides"),
+            "on": string_array("on"),
+        }
+    return result
+
+
+def parse_crest_branches(q: str):
+    if not q:
+        return {}
+    try:
+        raw = qvalue.parse_const(q, "BRANCHES")
+    except Exception:
+        return {}
+    if not isinstance(raw, dict):
+        return {}
+    return {
+        str(crest): [str(tag) for tag in (tags or [])]
+        for crest, tags in raw.items()
+        if isinstance(tags, list)
+    }
+
+
+def _n(value):
+    v = round(float(value), 1)
+    return str(int(v)) if abs(v - round(v)) < 0.000001 else str(v)
+
+
+def character_passive_text(character_id, passive, translate):
+    key = "PASSIVE_DEVELOPER" if character_id == "qitian" else "PASSIVE_" + character_id.upper()
+    args = []
+    if character_id == "wayfarer":
+        args = [int(passive.get("gold", 0)),
+                _n((1.0 - float(passive.get("shop_scale", 1.0))) * 100)]
+    elif character_id in ("mage", "grenadier"):
+        args = [int(passive.get("pierce", 0))]
+    elif character_id in ("knight", "fandancer"):
+        args = [_n(-float(passive.get("dash_cooldown", 0)))]
+    elif character_id in ("assassin", "harlequin"):
+        args = [int(passive.get("dodges", 0))]
+    elif character_id == "bladegirl":
+        args = [_n(passive.get("crit_chance", 0))]
+    elif character_id == "whipgirl":
+        args = [_n(passive.get("evade_time", 0)),
+                _n(passive.get("evade_haste", 0))]
+    elif character_id in ("hammerman", "greathelm"):
+        args = [_n(-float(passive.get("damage_taken", 0)))]
+    elif character_id == "ramskull":
+        args = [_n((float(passive.get("life_scale", 1.0)) - 1.0) * 100)]
+    elif character_id == "crowskull":
+        args = [_n(float(passive.get("low_life", 0)) * 100),
+                _n((float(passive.get("low_life_damage", 1.0)) - 1.0) * 100)]
+    elif character_id in ("developer", "qitian"):
+        args = [int(passive.get("satchel", 0))]
+    text = translate(key)
+    if not text:
+        return ""
+    try:
+        return text.format(*args)
+    except Exception:
+        return text
+
+
+def build_characters(characters_q, passives_q, translate, crests, native_damage):
+    passives = qvalue.try_parse_const(passives_q, "PASSIVES", {}) if passives_q else {}
+    if not isinstance(passives, dict):
+        passives = {}
+    order = []
+    official_order = []
+    if characters_q:
+        parsed = qvalue.try_parse_const(characters_q, "OFFICIAL_ORDER", [])
+        if isinstance(parsed, list):
+            official_order = [str(x) for x in parsed]
+            order = [token for token in official_order if token in passives]
+    for character_id in passives:
+        if character_id not in order:
+            order.append(character_id)
+    try:
+        native = float(native_damage)
+    except Exception:
+        native = 1.1
+    official = set(official_order)
+    result = {}
+    for character_id in order:
+        passive = passives.get(character_id)
+        if not isinstance(passive, dict):
+            continue
+        crest = str(passive.get("crest") or "")
+        weapon = str(passive.get("weapon") or "")
+        name = translate("CHAR_" + character_id.upper()) or character_id
+        passive_text = character_passive_text(character_id, passive, translate)
+        if crest:
+            crest_name = crests.get(crest) or translate("crest_" + crest) or crest
+            crest_text = translate("PASSIVE_CREST").format(crest_name)
+        else:
+            crest_text = translate("PASSIVE_NO_CREST")
+        native_text = ""
+        if weapon:
+            kind_name = (translate("KIND_" + weapon.upper()) or
+                         translate("kind_" + weapon) or weapon)
+            native_text = translate("PASSIVE_NATIVE").format(
+                kind_name, _n((native - 1.0) * 100)
+            )
+        result[character_id] = {
+            "id": character_id,
+            "n": name,
+            "crest": crest,
+            "crestText": crest_text,
+            "weapon": weapon,
+            "nativeText": native_text,
+            "nativeDamage": native,
+            "passive": passive,
+            "passiveText": passive_text,
+            "official": character_id in official,
+        }
+    return result, [character_id for character_id in order if character_id in result]
 
 
 def parse_looks(q: str):
@@ -176,34 +332,70 @@ def format_affix(affix_def, value):
     return template.format(shown)
 
 
-def build_catalog(items_q, gem_q, fresh, affix_q, bases_q, translate, rules, version=None):
+def build_catalog(
+    items_q,
+    gem_q,
+    fresh,
+    affix_q,
+    bases_q,
+    translate,
+    rules,
+    version=None,
+    crest_q=None,
+    characters_q=None,
+    character_passives_q=None,
+):
     if version is None:
         version = str(fresh.get("version") or "1.1.4")
     removed = set(parse_removed(gem_q))
+    gem_meta = parse_gem_meta(gem_q)
     runes = {}
     for rune in fresh["groups"][0]:
         if rune.get("g") == "倍率符文" or rune.get("k") in removed:
             continue
+        meta = gem_meta.get(rune["k"], {})
         runes[rune["k"]] = {
             "k": rune["k"],
             "n": rune["n"],
             "g": rune["g"],
             "a": rune.get("a", []),
+            "type": meta.get("type", ""),
+            "branch": meta.get("branch", ""),
+            "fits": meta.get("fits", "all"),
+            "form": meta.get("form", ""),
+            "theme": meta.get("theme", ""),
+            "role": meta.get("role", ""),
+            "values": meta.get("values", []),
+            "crests": meta.get("crests", []),
+            "needs": meta.get("needs", []),
+            "provides": meta.get("provides", []),
+            "on": meta.get("on", []),
         }
     affix_defs = parse_affix_block(items_q)
     lines = parse_line_block(affix_q)
     raw_items = parse_items(items_q, rules["slots"])
     looks = parse_looks(bases_q)
+    legend_info = {}
+    try:
+        legend_info = {item["k"]: item for item in fresh.get("groups", [])[1]}
+    except Exception:
+        legend_info = {}
 
     # Item display names. Material variants have no singular translation
     # entry, so compose the host base name with the material name.
     items = {}
     for key, item in raw_items.items():
-        name = translate("item_" + key)
+        legend = legend_info.get(key) if item["legend"] else None
+        name = (legend or {}).get("n") or translate("item_" + key)
         if not name and item["of"] and item["material"]:
             host = translate("item_" + item["of"])
             material = translate("material_" + item["material"])
             name = (host + " · " + material) if host and material else key
+        plain_rates = rules.get("plainRate") or {}
+        weapon_base = rules.get("weaponBase") or {}
+        plain_rate = plain_rates.get(key)
+        if plain_rate is None:
+            plain_rate = plain_rates.get(weapon_base.get(item["kind"]))
         items[key] = {
             "n": name or key,
             "slot": item["slot"],
@@ -213,6 +405,10 @@ def build_catalog(items_q, gem_q, fresh, affix_q, bases_q, translate, rules, ver
             "trait": translate(item["traitKey"]) if item["traitKey"] else "",
             "of": item["of"],
             "material": item["material"],
+            "baseStats": item.get("baseStats") or {},
+            "legend": bool(item.get("legend")),
+            "legendText": (legend or {}).get("d", ""),
+            "plainRate": float(plain_rate) if plain_rate is not None else 1.0,
         }
 
     looks_out = {}
@@ -266,6 +462,11 @@ def build_catalog(items_q, gem_q, fresh, affix_q, bases_q, translate, rules, ver
     else:
         crest_order = CREST_IDS
         crests = {cid: translate("crest_" + cid) for cid in CREST_IDS}
+    crest_branches = parse_crest_branches(crest_q or "")
+    native_damage = qvalue.try_parse_const(character_passives_q, "NATIVE_DAMAGE", 1.1) if character_passives_q else 1.1
+    characters, character_order = build_characters(
+        characters_q, character_passives_q, translate, crests, native_damage
+    )
 
 
     catalog = {
@@ -278,7 +479,10 @@ def build_catalog(items_q, gem_q, fresh, affix_q, bases_q, translate, rules, ver
         "apex": apex,
         "crests": crests,
         "crestOrder": crest_order,
+        "crestBranches": crest_branches,
         "runes": runes,
+        "characters": characters,
+        "characterOrder": character_order,
         "spire": {
             "slots": rules["slots"],
             "slotNames": rules["slotNames"],
@@ -293,6 +497,7 @@ def build_catalog(items_q, gem_q, fresh, affix_q, bases_q, translate, rules, ver
             "runeGrades": rules["runeGrades"],
             "runeEffects": rules["runeEffects"],
             "rangedKinds": rules["rangedKinds"],
+            "weaponClasses": rules.get("weaponClasses") or {},
             "runeLevels": rules["runeLevels"],
             "legendRuneGrade": rules["legendRuneGrade"],
             "elements": rules["elements"],
@@ -307,5 +512,16 @@ def build_catalog(items_q, gem_q, fresh, affix_q, bases_q, translate, rules, ver
             "defaultRuneEffect": rules["defaultRuneEffect"],
         },
     }
+
+    for field in (
+        "lineDamage", "lineSpeed", "enhanceDamage", "enhanceLife",
+        "armourLifeScale", "heroBaseLife", "meleeDamageTaken",
+        "qualityScale", "legendQuality", "baseCritChance", "baseCritDamage",
+        "maxDamageReduction", "plainRate", "weaponBase", "legendEffects",
+        "plainDamage", "strikeShare", "comboHits", "baseTraits",
+        "actionTiming", "actionBaseCooldown", "reactionCooldown",
+    ):
+        if field in rules:
+            catalog["spire"][field] = rules[field]
 
     return catalog

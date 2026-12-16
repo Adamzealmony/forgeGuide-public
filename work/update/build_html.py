@@ -26,7 +26,11 @@ s = s.replace("依据 " + version + " 正式版", "依据 '+gameVersion+' 正式
 s = s.replace("let tab=0", "let gameVersion='" + version + "';let tab=0")
 s = s.replace(
     "function refreshCombos",
-    P("web.js").read_text(encoding="utf-8") + "\n" + P("workshop.js").read_text(encoding="utf-8") + "\nfunction refreshCombos",
+    P("web.js").read_text(encoding="utf-8") + "\n" +
+    P("perfect-core.js").read_text(encoding="utf-8") + "\n" +
+    P("perfect-presets.js").read_text(encoding="utf-8") + "\n" +
+    P("perfect-ui.js").read_text(encoding="utf-8") + "\n" +
+    P("workshop.js").read_text(encoding="utf-8") + "\nfunction refreshCombos",
 )
 s = s.replace("source='2026-12-14", "source='2026-12-15")
 import sys

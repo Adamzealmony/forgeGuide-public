@@ -164,6 +164,44 @@ def parse_value(text, i):
     raise ParseError("unsupported value at %d: %r" % (i, text[i:i + 30]))
 
 
+def _find_dict_string_field(text, start, name):
+    """Return (value_start, value_end, value) for a top-level dict string key."""
+    if start >= len(text) or text[start] != "{":
+        return None
+    i = start + 1
+    while True:
+        i = _skip_ws(text, i)
+        if i >= len(text):
+            return None
+        if text[i] == "}":
+            return None
+        if text[i] == ",":
+            i += 1
+            continue
+        if text[i] == '"' or (text[i] == "&" and i + 1 < len(text) and text[i + 1] == '"'):
+            key, i = parse_value(text, i)
+        else:
+            m = re.match(r"[A-Za-z_][A-Za-z0-9_]*", text[i:])
+            if not m:
+                return None
+            key = m.group(0)
+            i += len(key)
+        i = _skip_ws(text, i)
+        if i >= len(text) or text[i] != ":":
+            return None
+        i = _skip_ws(text, i + 1)
+        value_start = i
+        value, i = parse_value(text, i)
+        if str(key) == name:
+            return value_start, i, value
+        i = _skip_ws(text, i)
+        if i < len(text) and text[i] == ",":
+            i += 1
+            continue
+        if i < len(text) and text[i] == "}":
+            return None
+
+
 def scan_sections(text, wanted=None):
     """Return {section: {start, end, keys: {key: {start, end, value}}}}."""
     headers = list(re.finditer(r"(?m)^\[([A-Za-z0-9_]+)\]\s*$", text))
@@ -385,7 +423,7 @@ def atomic_write(path, text):
 
 
 def summary_from_text(text, save_path, catalog=None, extra=None):
-    sections = scan_sections(text, {"legacy", "spire", "codex"})
+    sections = scan_sections(text, {"legacy", "spire", "codex", "feats"})
     if "spire" not in sections:
         raise ParseError("save has no [spire] section")
     if "legacy" not in sections:
@@ -393,6 +431,7 @@ def summary_from_text(text, save_path, catalog=None, extra=None):
     legacy_keys = sections["legacy"]["keys"]
     spire_keys = sections["spire"]["keys"]
     codex_keys = sections.get("codex", {}).get("keys", {})
+    feats_keys = sections.get("feats", {}).get("keys", {})
 
     def value(keys, name, default=None):
         item = keys.get(name)
@@ -417,6 +456,18 @@ def summary_from_text(text, save_path, catalog=None, extra=None):
     for field in ("showcase", "showcase_stored", "showcase_parked"):
         raw = value(legacy_keys, field, [])
         legacy[field + "_count"] = len(raw) if isinstance(raw, list) else 0
+    # Character/appearance data lives in [feats] looks in current saves; the
+    # legacy fallback keeps older/other snapshots readable.
+    looks = value(feats_keys, "looks", None)
+    if not isinstance(looks, dict):
+        looks = value(legacy_keys, "looks", {})
+    if isinstance(looks, dict):
+        legacy["character"] = str(looks.get("character") or "")
+        characters = looks.get("characters", [])
+        legacy["characters"] = characters if isinstance(characters, list) else []
+    else:
+        legacy["character"] = ""
+        legacy["characters"] = []
 
     spire = {
         "version": value(spire_keys, "version", 0),
@@ -815,6 +866,33 @@ def validate_and_prepare(spec, catalog, sections, text):
         raise ValueError("存档的 [spire] gear/runes 结构异常")
     runes_by_uid = {int(r.get("uid", 0)): r for r in old_runes if isinstance(r, dict)}
 
+    character = None
+    character_span = None
+    looks_expected = None
+    desired_character = spec.get("character")
+    if desired_character not in (None, ""):
+        desired_character = str(desired_character)
+        characters = catalog.get("characters") or {}
+        if desired_character not in characters:
+            raise ValueError("角色不存在: %s" % desired_character)
+        feats = sections.get("feats", {}).get("keys", {})
+        looks_assign = feats.get("looks")
+        if not looks_assign or not isinstance(looks_assign.get("value"), dict):
+            raise ValueError("当前存档没有可写的角色数据（[feats] looks）")
+        looks = looks_assign["value"]
+        current_character = str(looks.get("character") or "")
+        unlocked = looks.get("characters") if isinstance(looks.get("characters"), list) else []
+        if desired_character != current_character and desired_character != "wanderer" and desired_character not in unlocked:
+            raise ValueError("角色尚未解锁: %s" % desired_character)
+        if desired_character != current_character:
+            found = _find_dict_string_field(text, looks_assign["start"], "character")
+            if not found:
+                raise ValueError("无法定位 [feats] looks.character")
+            character_span = (found[0], found[1])
+            looks_expected = dict(looks)
+            looks_expected["character"] = desired_character
+            character = desired_character
+
     rune_specs = spec.get("runes") or []
     if not isinstance(rune_specs, list):
         raise ValueError("runes 必须是数组")
@@ -972,6 +1050,9 @@ def validate_and_prepare(spec, catalog, sections, text):
         "equip": equip,
         "old_gear": old_gear,
         "old_runes": old_runes,
+        "character": character,
+        "character_span": character_span,
+        "looks_expected": looks_expected,
     }
 
 
@@ -1015,6 +1096,8 @@ def build_operations(sections, plan, text):
         section, key, _, _ = SCALAR_FIELDS[field]
         assign = sections[section]["keys"][key]
         ops.append((assign["start"], assign["end"], dump_value(value)))
+    if plan.get("character") and plan.get("character_span"):
+        ops.append((plan["character_span"][0], plan["character_span"][1], dump_value(plan["character"])))
     return ops
 
 
@@ -1026,7 +1109,7 @@ def apply_operations(text, ops):
 
 
 def verify_new_text(old_sections, new_text, plan, catalog, save_path):
-    new_sections = scan_sections(new_text, {"legacy", "spire", "codex"})
+    new_sections = scan_sections(new_text, {"legacy", "spire", "codex", "feats"})
     if set(new_sections) != set(old_sections):
         raise ValueError("写入后区段发生变化")
     changed = {
@@ -1036,6 +1119,8 @@ def verify_new_text(old_sections, new_text, plan, catalog, save_path):
         ("spire", "loadout"),
     }
     changed.update((SCALAR_FIELDS[field][0], SCALAR_FIELDS[field][1]) for field in plan["set"])
+    if plan.get("character"):
+        changed.add(("feats", "looks"))
     for section, data in old_sections.items():
         new_data = new_sections[section]
         old_keys = data["keys"]
@@ -1069,6 +1154,10 @@ def verify_new_text(old_sections, new_text, plan, catalog, save_path):
         section, key, _, _ = SCALAR_FIELDS[field]
         if new_sections[section]["keys"][key]["value"] != value:
             raise ValueError("写入后 %s 不符合预期" % field)
+    if plan.get("character"):
+        new_looks = new_sections.get("feats", {}).get("keys", {}).get("looks", {}).get("value")
+        if new_looks != plan.get("looks_expected"):
+            raise ValueError("写入后角色字段不符合预期")
     return new_sections
 
 
@@ -1076,7 +1165,7 @@ def apply_spec(save_path, spec, catalog):
     if same_path(save_path, DEFAULT_SAVE) and game_running():
         raise ValueError("游戏正在运行，请先完全退出游戏")
     text = read_text(save_path)
-    sections = scan_sections(text, {"legacy", "spire", "codex"})
+    sections = scan_sections(text, {"legacy", "spire", "codex", "feats"})
     if not spec.get("dryRun"):
         status = compat.write_status(catalog, sections)
         if not status["supported"]:

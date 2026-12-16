@@ -657,6 +657,7 @@ function shopOpenShop() {
 }
 function shopCloseShop() {
   fgTipHideNow();
+  if (typeof shopPerfectRunePicker !== "undefined") shopPerfectRunePicker = null;
   shopOverlayOpen = false;
   const node = el('shop');
   if (node) node.hidden = true;
@@ -694,12 +695,14 @@ function shopRender() {
   if (tabs) for (const btn of tabs.querySelectorAll('button')) btn.classList.toggle('on', btn.dataset.shop === shopTabName);
   const body = el('shopBody');
   if (!body) return;
+  if (shopTabName !== "perfect" && typeof shopPerfectRunePicker !== "undefined") shopPerfectRunePicker = null;
   body.classList.toggle('shopFill', shopTabName === 'warehouse');
   if (shopTabName === 'save') shopRenderSave();
   else if (shopTabName === 'warehouse') shopRenderWarehouse();
   else if (shopTabName === 'create') shopRenderCreate();
   else if (shopTabName === 'runes') shopRenderRuneWorkshop();
-  else shopRenderBuild();
+  else if (shopTabName === 'build') shopRenderBuild();
+  else shopRenderPerfect();
 }
 
 /* ---------- save panel ---------- */
@@ -909,13 +912,13 @@ function shopDefaultLines(slot, weapon, currentLines) {
 function shopCreateDefault(slot) {
   const gear = shopCurrentGear(slot);
   if (gear) return shopCreateFromGear(gear);
-  const candidates = Object.keys(shopCatalog.items).filter(k => shopCatalog.items[k].slot === slot && !shopCatalog.items[k].material);
-  const base = candidates[0] || Object.keys(shopCatalog.items).find(k => shopCatalog.items[k].slot === slot);
+  const candidates = Object.keys(shopCatalog.items).filter(k => shopCatalog.items[k].slot === slot && !shopCatalog.items[k].material && !shopCatalog.items[k].legend);
+  const base = candidates[0] || Object.keys(shopCatalog.items).find(k => shopCatalog.items[k].slot === slot && !shopCatalog.items[k].legend);
   return {
     sourceUid: null, slot, base, grade: shopMaxGrade(), enhance: shopMaxEnhance(),
     look: '', apex: '', crest10: '', custom: '',
     lines: shopDefaultLines(slot, null, null),
-    sockets: Array.from({length: shopSocketCountMax()}, () => 0), showMaterials: false
+    sockets: Array.from({length: shopSocketCountMax()}, () => 0), showMaterials: false, showLegends: false
   };
 }
 function shopCreateFromGear(gear) {
@@ -928,7 +931,8 @@ function shopCreateFromGear(gear) {
     crest10: gear.crest10 || '', custom: gear.custom || '',
     lines,
     sockets: Array.from({length: shopSocketCountMax()}, (_, i) => (gear.sockets || [])[i] || 0),
-    showMaterials: !!(shopItem(gear.base) && shopItem(gear.base).material)
+    showMaterials: !!(shopItem(gear.base) && shopItem(gear.base).material),
+    showLegends: !!(shopItem(gear.base) && shopItem(gear.base).legend)
   };
 }
 function shopEnsureCreate() {
@@ -975,6 +979,17 @@ function shopCreateChange(key, value) {
   if (!shopCreate) return;
   if (key === 'slot') { shopCreateStateSet(value); return; }
   if (key === 'showMaterials') { shopCreate.showMaterials = !!value; shopCreatePreview = null; shopRender(); return; }
+  if (key === 'showLegends') {
+    shopCreate.showLegends = !!value;
+    const base = shopItem(shopCreate.base);
+    if (!value && base && base.legend) {
+      const fallback = Object.keys(shopCatalog.items).find(k => shopCatalog.items[k].slot === shopCreate.slot && !shopCatalog.items[k].legend && !shopCatalog.items[k].material);
+      if (fallback) shopCreate.base = fallback;
+    }
+    shopCreatePreview = null;
+    shopRender();
+    return;
+  }
   if (key === 'enhance') {
     shopCreate.enhance = shopNum(value, shopMaxEnhance());
     if (shopCreate.enhance !== shopCrest10MinEnhance()) shopCreate.crest10 = '';
@@ -1184,8 +1199,11 @@ function shopRenderCreate() {
   if (s.enhance > shopMaxEnhance()) s.enhance = shopMaxEnhance();
   if (s.crest10 && !shopCatalog.crests[s.crest10]) s.crest10 = '';
   const counts = shopCountsForEnhance(s.enhance);
-  const bases = Object.keys(shopCatalog.items).filter(k => shopCatalog.items[k].slot === s.slot && (s.showMaterials || !shopCatalog.items[k].material))
+  const bases = Object.keys(shopCatalog.items).filter(k => shopCatalog.items[k].slot === s.slot && (s.showMaterials || !shopCatalog.items[k].material) && (s.showLegends || !shopCatalog.items[k].legend))
     .sort((a, b) => (shopCatalog.items[a].kindName + shopCatalog.items[a].n).localeCompare(shopCatalog.items[b].kindName + shopCatalog.items[b].n, 'zh'));
+  // Lazy-loaded/clone/test states may carry a legendary base while the toggle
+  // is off; keep the current base rather than silently resetting the form.
+  if (shopCatalog.items[s.base] && shopCatalog.items[s.base].slot === s.slot && !bases.includes(s.base)) bases.unshift(s.base);
   if (!bases.includes(s.base)) s.base = bases[0] || '';
   const looks = Object.entries(shopCatalog.looks).filter(([k, v]) => v.host === s.base);
   if (s.look && !looks.some(([k]) => k === s.look)) s.look = '';
@@ -1249,7 +1267,7 @@ function shopRenderCreate() {
   body.innerHTML = '<div class="shopCard"><div class="hint">装备工坊 · 新建一件高塔装备（写入仓库，不自动装备）</div>' +
     '<div class="formRow"><label>从现有装备克隆</label><select onchange="if(this.value)shopCreateClone(Number(this.value))">' + cloneOptions + '</select></div>' +
     '<div class="formRow"><label>部位</label><select onchange="shopCreateChange(\'slot\',this.value)">' + shopSlotIds().map(x => '<option value="' + x + '"' + (s.slot === x ? ' selected' : '') + '>' + esc(shopSlotName(x)) + '</option>').join('') + '</select></div>' +
-    '<div class="formRow"><label>底材 <input type="checkbox" ' + (s.showMaterials ? 'checked' : '') + ' onchange="shopCreateChange(\'showMaterials\',this.checked)"> 显示材质变体</label><select onchange="shopCreateChange(\'base\',this.value)">' + baseOptions + '</select></div>' +
+    '<div class="formRow"><label>底材 <input type="checkbox" ' + (s.showMaterials ? 'checked' : '') + ' onchange="shopCreateChange(\'showMaterials\',this.checked)"> 显示材质变体 <input type="checkbox" ' + (s.showLegends ? 'checked' : '') + ' onchange="shopCreateChange(\'showLegends\',this.checked)"> 显示传说底材</label><select onchange="shopCreateChange(\'base\',this.value)">' + baseOptions + '</select></div>' +
     '<div class="hint">底材特性：' + esc((shopItem(s.base) || {}).trait || '无') + '；类型：' + esc((shopItem(s.base) || {}).kindName || '') + '</div>' +
     '<div class="formRow"><label>品质</label><select onchange="shopCreateChange(\'grade\',Number(this.value))">' + shopCatalog.spire.grades.map(g => '<option value="' + g.id + '"' + (s.grade === g.id ? ' selected' : '') + '>' + esc(g.n) + '</option>').join('') + '</select></div>' +
     '<div class="formRow"><label>强化 +</label><select onchange="shopCreateChange(\'enhance\',Number(this.value))">' + Array.from({length: maxEnhance + 1}, (_, i) => '<option value="' + i + '"' + (s.enhance === i ? ' selected' : '') + '>' + i + '</option>').join('') + '</select></div>' +
@@ -2941,7 +2959,7 @@ function shopInit() {
   if (backup) backup.onclick = shopRequestBackup;
   const tabs = el('shopTabs');
   if (tabs) {
-    tabs.innerHTML = [['save', '存档'], ['warehouse', '高塔仓库'], ['create', '装备工坊'], ['runes', '符文工坊'], ['build', '一键流派']]
+    tabs.innerHTML = [['save', '存档'], ['warehouse', '高塔仓库'], ['create', '装备工坊'], ['runes', '符文工坊'], ['build', '一键流派'], ['perfect', '完美配装']]
       .map(([id, name]) => '<button data-shop="' + id + '" onclick="shopSwitch(\'' + id + '\')">' + name + '</button>').join('');
   }
   shopUpdateEntry();

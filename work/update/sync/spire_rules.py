@@ -13,6 +13,8 @@ from __future__ import annotations
 import re
 import struct
 
+import qvalue
+
 SEMANTIC_RULES = {
     "1.1.4": {
         "apexMinEnhance": 4,
@@ -22,6 +24,11 @@ SEMANTIC_RULES = {
         "echoCrestEffect": "echo_crest",
         "ownCrestEffect": "own_crest",
         "defaultRuneEffect": "level_up",
+        # GameState constants.  These are small scalar rules rather than
+        # catalog data; keep them version-keyed with the other tower rules.
+        "baseCritChance": 5.0,
+        "baseCritDamage": 150.0,
+        "maxDamageReduction": 40.0,
     }
 }
 LEGACY_SLOT_NAMES = {
@@ -102,7 +109,17 @@ def _element_names(items_q, translate):
     return {name: key for name, key in re.findall(r"'([a-z_]+)' 84 '([A-Z0-9_]+)'", body)}
 
 
-def extract_rules(spire_gear_q, spire_runes_q, balance_q, items_q, weapon_lines_q, translate, version=None):
+def extract_rules(
+    spire_gear_q,
+    spire_runes_q,
+    balance_q,
+    items_q,
+    weapon_lines_q,
+    translate,
+    version=None,
+    forge_build_q=None,
+    gem_engine_q=None,
+):
     gear_grade_keys = _string_array(spire_gear_q, "GRADE_KEYS")
     rune_grade_keys = _string_array(spire_runes_q, "GRADE_KEYS")
     rune_effects = _string_array(spire_runes_q, "EFFECTS")
@@ -124,14 +141,19 @@ def extract_rules(spire_gear_q, spire_runes_q, balance_q, items_q, weapon_lines_
     )
 
     kinds = {}
+    weapon_bases = {}
     for line in weapon_lines_q.splitlines():
         kind = re.search(r"'kind' 84 '([a-z_]+)'", line)
         klass = re.search(r"'class' 84 '([a-z]+)'", line)
+        base = re.search(r"'base' 84 '([a-z_]+)'", line)
         if kind and klass:
             kinds[kind.group(1)] = klass.group(1)
+            if base:
+                weapon_bases[kind.group(1)] = base.group(1)
     if not kinds:
         raise ValueError("weapon lines contain no kind/class entries")
     ranged_kinds = [kind for kind, klass in kinds.items() if klass != "melee"]
+    weapon_classes = dict(kinds)
 
     def label(key):
         return translate(key) or key
@@ -163,7 +185,72 @@ def extract_rules(spire_gear_q, spire_runes_q, balance_q, items_q, weapon_lines_
         "slots": slots,
         "slotNames": slot_names,
         "rangedKinds": ranged_kinds,
+        "weaponClasses": weapon_classes,
         "nameMax": _int(spire_gear_q, "NAME_MAX"),
     }
+
+    # Base build-data tables used by the preview.  They are read from the
+    # same token dumps as the rest of the catalog so a future game version
+    # can refresh them without editing the JS.  Older snapshots without
+    # these files simply omit the fields and the preview disables itself.
+    def value(q, name, default=None):
+        return qvalue.try_parse_const(q, name, default) if q else default
+
+    line_damage = value(balance_q, "LINE_DAMAGE", {})
+    line_speed = value(balance_q, "LINE_SPEED", {})
+    enhance_damage = value(balance_q, "SPIRE_ENHANCE_DAMAGE", [])
+    enhance_life = value(balance_q, "SPIRE_ENHANCE_LIFE", [])
+    if line_damage:
+        results["lineDamage"] = line_damage
+    if line_speed:
+        results["lineSpeed"] = line_speed
+    if enhance_damage:
+        results["enhanceDamage"] = [float(x) for x in enhance_damage]
+    if enhance_life:
+        results["enhanceLife"] = [float(x) for x in enhance_life]
+    armour_life_scale = value(balance_q, "ARMOUR_LIFE_SCALE")
+    if armour_life_scale is not None:
+        results["armourLifeScale"] = float(armour_life_scale)
+    hero_base_life = value(balance_q, "HERO_BASE_LIFE")
+    if hero_base_life is not None:
+        results["heroBaseLife"] = float(hero_base_life)
+    melee_damage_taken = value(balance_q, "MELEE_DAMAGE_TAKEN")
+    if melee_damage_taken is not None:
+        results["meleeDamageTaken"] = float(melee_damage_taken)
+    if gem_engine_q:
+        action_timing = value(gem_engine_q, "TIMING", {})
+        if action_timing:
+            results["actionTiming"] = action_timing
+        action_base_cooldown = value(gem_engine_q, "BASE_COOLDOWN", {})
+        if action_base_cooldown:
+            results["actionBaseCooldown"] = action_base_cooldown
+        reaction_cooldown = value(gem_engine_q, "REACTION_COOLDOWN")
+        if reaction_cooldown is not None:
+            results["reactionCooldown"] = float(reaction_cooldown)
+    plain_rate = value(balance_q, "PLAIN_RATE", {})
+    if plain_rate:
+        results["plainRate"] = {str(key): float(rate) for key, rate in plain_rate.items()}
+    legend_effects = value(balance_q, "LEGEND_EFFECTS", {})
+    if legend_effects:
+        results["legendEffects"] = legend_effects
+    for field, name in (
+        ("PLAIN_DAMAGE", "plainDamage"),
+        ("STRIKE_SHARE", "strikeShare"),
+        ("COMBO_HITS", "comboHits"),
+        ("BASE_TRAITS", "baseTraits"),
+    ):
+        table = value(balance_q, field, {})
+        if table:
+            results[name] = table
+    if weapon_bases:
+        results["weaponBase"] = weapon_bases
+    if forge_build_q:
+        quality_scale = value(forge_build_q, "QUALITY_SCALE")
+        legend_quality = value(forge_build_q, "LEGEND_QUALITY")
+        if quality_scale:
+            results["qualityScale"] = [float(x) for x in quality_scale]
+        if legend_quality is not None:
+            results["legendQuality"] = int(legend_quality)
+
     results.update(semantic)
     return results

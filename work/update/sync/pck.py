@@ -22,8 +22,10 @@ from pathlib import Path
 RUNTIME_PATTERN = re.compile(
     r"^(?:i18n/strings\.zh\.translation|project\.binary|"
     r"scripts/(?:data|meta)/(?:crest_catalog|gem_catalog|hidden_weapons|"
-    r"item_catalog|weapon_lines|meta_progress)\.gdc|"
+    r"item_catalog|weapon_lines|meta_progress|forge_build|character_passives)\.gdc|"
+    r"scripts/hero/characters/characters\.gdc|"
     r"scripts/spire/(?:spire_affixes|spire_bases|spire_gear|spire_runes|spire_molds)\.gdc|"
+    r"scripts/combat/gem_engine\.gdc|"
     r"scripts/data/balance\.gdc)$"
 )
 MAX_ENTRY_SIZE = 5_000_000

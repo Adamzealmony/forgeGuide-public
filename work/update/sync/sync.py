@@ -28,6 +28,7 @@ MAC_PCK = (
 )
 KNOWN_COUNTS = {
     "1.1.4": [1248, 131, 24, 85, 46],
+    "1.1.6": [1248, 131, 24, 85, 46],
 }
 
 
@@ -55,11 +56,15 @@ def collect(pck_path=None, backend="auto", node_path=None, include_catalog=True)
         parsed = {}
         for name in (
             "crest_catalog",
+            "character_passives",
+            "characters",
             "gem_catalog",
+            "forge_build",
             "hidden_weapons",
             "item_catalog",
             "weapon_lines",
             "meta_progress",
+            "gem_engine",
         ):
             parsed[name] = gdc_parse.parse_bytes((work / (name + ".gdc")).read_bytes())
 
@@ -293,10 +298,14 @@ def collect(pck_path=None, backend="auto", node_path=None, include_catalog=True)
                 gear_q = gdc_parse.parse_bytes((work / "spire_gear.gdc").read_bytes())
                 runes_q = gdc_parse.parse_bytes((work / "spire_runes.gdc").read_bytes())
                 balance_q = gdc_parse.parse_bytes((work / "balance.gdc").read_bytes())
+                forge_q = gdc_parse.parse_bytes((work / "forge_build.gdc").read_bytes())
+                characters_q = parsed["characters"]
+                character_passives_q = parsed["character_passives"]
                 tr_fn = lambda key: translate(key.upper()).rstrip("\0")
                 rules = spire_rules.extract_rules(
                     gear_q, runes_q, balance_q, parsed["item_catalog"],
                     parsed["weapon_lines"], tr_fn, version=version,
+                    forge_build_q=forge_q, gem_engine_q=parsed["gem_engine"],
                 )
                 result["catalog"] = spire_catalog.build_catalog(
                     items_q=parsed["item_catalog"],
@@ -307,6 +316,9 @@ def collect(pck_path=None, backend="auto", node_path=None, include_catalog=True)
                     translate=tr_fn,
                     rules=rules,
                     version=version,
+                    crest_q=parsed["crest_catalog"],
+                    characters_q=characters_q,
+                    character_passives_q=character_passives_q,
                 )
             except Exception as exc:
                 result["catalogError"] = "%s: %s" % (type(exc).__name__, exc)
