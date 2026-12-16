@@ -1,0 +1,15 @@
+ForgeGuide is an unofficial companion project for GEARSMITH.
+
+GEARSMITH and all related game names, text, item descriptions, art, music,
+data, and trademarks are the property of their respective rights holders.
+This repository contains original tool code only; it does not contain the
+game PCK, extracted game files, or player save data.
+
+The MIT license above applies only to original ForgeGuide source code. It
+does not grant any rights to game content, game assets, or trademarks.
+
+Release builds may include a locally generated guide snapshot for offline
+use. Users are responsible for verifying that their use and redistribution of
+game-derived content complies with the game's terms and applicable law.
+ForgeGuide is not affiliated with or endorsed by the game's developers or
+publishers.

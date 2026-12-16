@@ -1,0 +1,217 @@
+<!doctype html><html lang="zh-CN"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline';script-src 'unsafe-inline'"><title>锻炉手册 · 装备大师</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#10161c;color:#f6f3ec;font:14px -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;--accent:#ffd285;--dim:#a6b6c6;--rule:#303c46;color-scheme:dark}#app{display:flex;flex-direction:column;height:100vh;height:100dvh;max-width:1200px;margin:auto;border:solid var(--rule);border-width:0 1px}
+header,nav,.row,.tools,footer,.top{display:flex;align-items:center;gap:10px}header{padding:16px 20px 12px}svg{color:var(--accent)}strong{font-size:19px;letter-spacing:1px}small,footer,.hint{color:var(--dim);font-size:12px}button,input,select{font:inherit;color:inherit;background:none;border:none;border-radius:7px;padding:8px;cursor:pointer}button:hover,select:hover{background:#2a3642}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent)}header span{margin-left:auto;color:var(--dim);font-size:12px}nav{margin:0 18px;gap:4px;flex-wrap:wrap}nav button{color:var(--dim);font-weight:600;padding:9px 12px}nav button.on{color:var(--accent);background:#382e22}nav small{margin-left:6px;opacity:.85}.tools{padding:12px 18px 14px;border-bottom:1px solid var(--rule)}input,select{background:#1c2731;border:1px solid #364551;height:38px}input{flex:1;min-width:0;cursor:text;padding-left:12px}select{max-width:28%}main{display:grid;grid-template-columns:35% 65%;min-height:0;flex:1}aside,article{overflow:auto}aside{border-right:1px solid var(--rule);background:#121b23}aside button{display:block;text-align:left;width:100%;border-bottom:1px solid #25303a;border-radius:0;padding:11px 18px}aside button.active{background:#26323c;box-shadow:inset 3px 0 var(--accent)}.row{justify-content:space-between;margin-bottom:5px;font-weight:600}.row i{color:var(--accent);font-style:normal}aside small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+article{padding:24px 28px;background:radial-gradient(ellipse at top right,#233039 0,transparent 60%)}.top{color:#85d9c8;font-size:13px}.top button:last-child{margin-left:auto;color:var(--accent);font-size:17px}h1{font-size:26px;margin:7px 0 5px}code{font-size:12px;color:var(--dim);overflow-wrap:anywhere}h2{font-size:13px;color:var(--accent);margin:22px 0 8px;letter-spacing:1px}p{line-height:1.75;margin:5px 0;font-size:15px}.levels{display:flex;gap:6px;margin-top:10px}.levels button{flex:1;background:#202d36;border:1px solid var(--rule)}.levels .on{border-color:#eab668;color:var(--accent);background:#3d3122}mark{background:none;color:#ffcf72;font-weight:bold}.link{display:block;color:#93dece;background:#1b3032;margin:6px 0;text-align:left;width:100%;padding:10px 12px}.link:hover{background:#254143}.note{padding:10px 12px;border-left:2px solid #72bdac;background:#19292d}footer{padding:10px 16px;border-top:1px solid var(--rule);justify-content:space-between}.empty{padding:20px;color:var(--dim)}#back{display:none}.on{color:var(--accent)}@media(max-width:640px){main{display:block}aside,article{height:100%}article,.detail aside,nav small,header span,footer span:last-child{display:none}.detail article,#back{display:block}nav button{padding:7px 6px;font-size:13px}nav,.tools{margin:0;padding:6px 10px}.tools{gap:5px}article{padding:12px 16px}}
+.tools{flex-wrap:wrap}.tools input{min-width:120px}aside button.seen small{color:#ffcd77}aside small.effect{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;color:#a9c7d2}</style>
+
+<style>
+#shop{position:fixed;top:0;right:0;bottom:0;left:0;z-index:50;background:#10161c;color:#f6f3ec;display:flex;flex-direction:column}
+#shop[hidden]{display:none}
+body.shopOpen{overflow:hidden}
+#shopHead{display:flex;align-items:center;gap:12px;padding:12px 20px;border-bottom:1px solid var(--rule);flex-wrap:wrap;background:#0d1318}
+#shopHead strong{font-size:18px;letter-spacing:.5px}
+#shopHead>button{background:#16212a;border:1px solid #2d3b47;padding:7px 12px}
+#shopHead>button:hover{background:#22303b}
+#shopTabs{display:flex;gap:4px;flex-wrap:wrap}
+#shopTabs button{color:var(--dim);font-weight:600;padding:8px 12px}
+#shopTabs button:hover{background:#1c2731;color:#e8e3d9}
+#shopTabs button.on{color:var(--accent);background:#382e22}
+#shopState{margin-left:auto;color:var(--dim);font-size:12px;white-space:nowrap}
+#shopNotice{padding:8px 20px;color:#ffcf72;font-size:12px;white-space:pre-wrap;min-height:22px}
+#shopNotice:empty{display:none;padding:0;min-height:0}
+#shopBody{flex:1;min-height:0;overflow:auto;padding:16px 20px}
+#shopBody.shopFill{overflow:hidden;display:flex;flex-direction:column}
+#shopBody h2{font-size:13px;margin:16px 0 8px}
+#shopBody .empty{padding:20px;color:var(--dim)}
+.shopGrid{display:grid;grid-template-columns:minmax(280px,32%) minmax(0,1fr);gap:18px;min-height:0}
+#shopBody.shopFill .shopGrid{flex:1}
+.shopSide{display:flex;flex-direction:column;min-width:0;min-height:0}
+.shopToolbar{display:flex;align-items:center;gap:8px;margin:0 0 8px;min-width:0}
+.shopToolbar input{flex:1;min-width:0}
+.shopToolbar select{flex:0 0 108px;max-width:none;min-width:0}
+.shopList,.shopDetail{overflow:auto;min-width:0;padding-right:4px}
+.shopList{flex:1;min-height:0}
+.shopList button{display:block;width:100%;text-align:left;border-bottom:1px solid #25303a;border-radius:0;padding:10px 12px}
+.shopList button:hover{background:#1b2731}
+.shopList button.active{background:#26323c;box-shadow:inset 3px 0 var(--accent)}
+.shopList small{display:block;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.shopDetail>.hint:first-child{margin:0 0 10px}
+.shopCard{border:1px solid var(--rule);border-radius:10px;padding:14px 16px;margin:12px 0;background:#121b23}
+.shopCard:last-child{margin-bottom:0}
+#shopBody:not(.shopFill)>.shopCard{max-width:1120px;margin-left:auto;margin-right:auto}
+.shopCard .hint{display:block;margin:5px 0}
+.shopKv{display:grid;grid-template-columns:1fr auto;gap:4px 14px;margin:8px 0}
+.shopKv span{color:var(--dim)}
+.formRow{display:grid;grid-template-columns:130px 1fr;gap:10px;align-items:center;margin:8px 0}
+.formRow label{color:var(--dim);font-size:12px}
+.formRow input,.formRow select{width:100%;max-width:none}
+.lineRow{display:grid;grid-template-columns:1fr 86px 88px;gap:6px;align-items:center;margin:6px 0}
+.lineRow.noElem{grid-template-columns:1fr 86px}
+.lineRow input,.lineRow select{width:100%;max-width:none}
+.lineText{padding:5px 0;border-bottom:1px solid #1d2730;line-height:1.55}
+.shopActions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 2px}
+.shopActions button{background:#1c2731;border:1px solid #364551}
+.shopActions button.primary{background:#382e22;color:var(--accent);border-color:#6b5736}
+.buildComboList{max-height:250px;overflow:auto;border:1px solid var(--rule);border-radius:8px;padding:4px 6px;margin:8px 0}
+.buildComboItem{display:flex;gap:8px;align-items:flex-start;padding:5px 4px;border-bottom:1px solid #1d2730;cursor:pointer;font-size:12px;line-height:1.45}
+.buildComboItem:last-child{border-bottom:0}
+.buildComboItem small{color:var(--dim)}
+.buildComboItem.on{background:#1a2631}
+.buildComboItem input{flex:0 0 auto;width:auto;margin-top:2px}
+.buildCrestGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:6px;margin:6px 0 10px}
+.buildCrestItem{display:grid;grid-template-columns:minmax(0,1fr) 86px;align-items:center;gap:8px;border:1px solid #263441;border-radius:8px;padding:7px 8px;font-size:12px;line-height:1.3}
+.buildCrestItem>span{display:flex;flex-direction:column;min-width:0;gap:2px}
+.buildCrestItem b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.buildCrestItem small{color:var(--dim);white-space:nowrap}
+.buildCrestItem select{width:86px;max-width:none}
+.buildPlanText{margin:10px 0 2px;border:1px solid #263441;border-radius:8px;padding:8px 10px;background:#0f161c}
+.buildPlanText summary{cursor:pointer;color:var(--dim);font-size:12px}
+.buildPlanText textarea{display:block;width:100%;min-height:220px;margin-top:8px;background:#121b23;border:1px solid #364551;border-radius:7px;padding:10px;font-size:12px;line-height:1.55;resize:vertical;white-space:pre;overflow:auto}
+.buildRuneGearList{display:grid;gap:8px;margin:8px 0}
+.buildRuneGear{border:1px solid #263441;border-radius:8px;padding:8px 10px;background:#101820}
+.buildRuneGearHead{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.buildRuneGearHead>span{display:flex;align-items:baseline;gap:8px;min-width:0}
+.buildRuneGearHead b{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.buildRuneGearHead small{color:var(--dim);font-size:12px;white-space:nowrap}
+.buildRuneGearHead button{padding:5px 9px;border:1px solid #364551;background:#1c2731;border-radius:7px;font-size:12px}
+.buildRuneChips{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+.buildRuneChips .hint{display:inline;margin:0}
+.buildRuneChip{display:inline-flex;align-items:center;gap:4px;border:1px solid #364551;border-radius:999px;padding:2px 3px 2px 9px;background:#1c2731;font-size:12px}
+.buildRuneChip button{padding:0 4px;min-width:18px;height:18px;line-height:16px;border-radius:999px;color:var(--dim);background:none}
+.buildRunePicker{margin-top:9px;border-top:1px solid #263441;padding-top:9px}
+.buildRunePickerToolbar{display:grid;grid-template-columns:minmax(0,1fr) 140px;gap:6px;margin-bottom:7px}
+.buildRunePickerToolbar input,.buildRunePickerToolbar select{width:100%;max-width:none}
+.buildRuneList{max-height:300px;overflow:auto;border:1px solid var(--rule);border-radius:8px;padding:3px 6px}
+.buildRuneOption{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;text-align:left;border-radius:0;border-bottom:1px solid #1d2730;padding:7px 4px;font-size:12px;line-height:1.3}
+.buildRuneOption:last-child{border-bottom:0}
+.buildRuneOption.on{background:#1a2631}
+.buildRuneOption:disabled{opacity:.5;cursor:default}
+.buildRuneOptionInfo{display:flex;flex-direction:column;min-width:0;gap:2px}
+.buildRuneOptionInfo b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.buildRuneOptionInfo small{color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.buildRuneOption em{font-style:normal;color:var(--accent);font-size:11px;white-space:nowrap}
+.buildStrategyRow{display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin:6px 0 2px}
+.buildStrategy{border:1px solid #364551;border-radius:7px;padding:5px 9px;background:#1c2731;color:#c8d2d8;font-size:12px;line-height:1.35}
+.buildStrategy:hover{background:#22303b;color:#e8e3d9}
+.buildStrategy.on{background:#382e22;border-color:#6b5736;color:var(--accent)}
+.buildCapWarn{border:1px solid #6b5736;border-radius:8px;padding:8px 10px;margin:9px 0;background:#1b1915}
+.buildCapWarn .hint{color:#ffcd77;margin:3px 0}
+.buildCapWarn .buildStrategyRow{margin-top:6px}
+.buildRuneChoiceBtn{border:1px solid #364551;border-radius:6px;padding:2px 7px;background:#1c2731;color:var(--dim);font-size:11px;line-height:1.3}
+.buildRuneChoiceBtn:hover{background:#22303b;color:#e8e3d9}
+.buildPlanRuneLine{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
+.buildRuneOption.used{opacity:.62}
+.buildRuneOption.used em{color:var(--dim)}
+@media(max-width:680px){.buildRunePickerToolbar{grid-template-columns:1fr}}
+.danger{color:#ff9b8a}
+.pill{display:inline-block;padding:2px 8px;margin:3px 4px 3px 0;border-radius:999px;background:#1c2731;color:var(--dim);font-size:12px}
+.backupRow{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid #25303a}
+#shop pre{white-space:pre-wrap;word-break:break-word;font-size:12px;color:var(--dim);background:#0d1318;padding:10px;border-radius:8px;max-height:360px;overflow:auto}
+#shop input[type=checkbox]{width:auto;height:auto;vertical-align:middle}
+#shopBtn{color:var(--accent)}
+#shopBtn:disabled{color:var(--dim);opacity:.62;cursor:not-allowed}
+#shopLockHint{padding:0 20px 10px;color:#ffcf72;font-size:12px;line-height:1.5}
+#shopLockHint[hidden]{display:none}
+@media(max-width:680px){#shopLockHint{padding:0 14px 8px}}
+@media(max-width:680px){#shopHead{padding:10px 14px;gap:8px}#shopState{white-space:normal}#shopNotice{padding:8px 14px}#shopBody{padding:12px 14px}#shopBody.shopFill{display:block;overflow:auto}.shopGrid{display:block;height:auto}.shopSide{display:block}.shopToolbar{flex-wrap:wrap}.shopToolbar select{flex:1 1 120px;width:auto}.shopList,.shopDetail{max-height:none}.shopDetail>.hint:first-child{margin-top:10px}.formRow,.lineRow,.lineRow.noElem{grid-template-columns:1fr}}
+</style>
+<style>
+/* 悬浮说明窗：替代原生 title tooltip，给较长的说明留出阅读空间。 */
+#fgTip{position:fixed;z-index:300;left:0;top:0;width:max-content;max-width:min(600px,calc(100vw - 24px));max-height:min(72vh,680px);overflow:auto;padding:14px 16px;border:1px solid #5b7384;border-radius:12px;background:#0c141b;color:#f6f3ec;box-shadow:0 20px 60px rgba(0,0,0,.62);font-size:15px;line-height:1.75;white-space:pre-wrap;overflow-wrap:anywhere;pointer-events:auto;user-select:text}
+#fgTip[hidden]{display:none}
+#fgTip .fgTipTitle{font-size:16px;font-weight:700;color:var(--accent);margin:0 0 6px;line-height:1.4;white-space:pre-wrap}
+#fgTip .fgTipBody{white-space:pre-wrap}
+.tipInfo{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;padding:0;margin:0 4px;border:1px solid #445a6b;border-radius:50%;background:#16232d;color:#9fc9dd;font-size:12px;font-weight:700;line-height:1;cursor:help;vertical-align:-3px}
+.tipInfo:hover,.tipInfo:focus-visible{border-color:var(--accent);color:var(--accent);background:#332a1d}
+</style>
+<div id=app><header><svg width="29" height="29" viewBox="0 0 32 32" fill="currentColor"><path d="M2 9h28l-2 4-8 3v6l6 3v2H6v-2l6-3v-6H8zM14 1l1.7 3.3L19 6l-3.3 1-1.7 2-1.4-2L9 6l3.6-1.7z"/></svg><strong>锻炉手册</strong><small>装备大师 1.1.2</small><span>离线资料库</span><button id=shopBtn disabled>高塔工坊</button><button id=fav>☆ 收藏</button></header><div id=shopLockHint>高塔工坊尚未解锁：正在读取高塔存档…</div>
+<nav id=tabs></nav><div class=tools><input id=q type=search aria-label="搜索" placeholder="搜索名称、效果、纹章或英文 ID"><select id=filter aria-label="分类"></select><select hidden id=crest aria-label="纹章"></select><button id=reset>重置</button></div>
+<main><aside id=list></aside><article id=info></article></main><footer><span id=count></span><span id=keys>按 / 搜索　↑ ↓ 选择　← 返回</span></footer></div>
+
+<div id=shop hidden><div id=shopHead><strong>高塔工坊</strong><div id=shopTabs></div><span id=shopState></span><button id=shopBackup data-tip-title="备份存档" data-tip="立即生成一份当前存档的手动备份。备份不依赖写入权限，游戏运行时也可以备份；退出游戏后再备份一次更稳妥。">备份存档</button><button id=shopRefresh>刷新</button><button id=shopClose>关闭</button></div><div id=shopNotice></div><div id=shopBody></div></div>
+<div id="fgTip" hidden role="tooltip"></div>
+
+<script>
+const data=[[],[],[],[],[]],labels=['符文','传说装备','武器解锁','组合共鸣','纹章'],el=id=>document.getElementById(id),q=el('q'),filter=el('filter'),list=el('list'),info=el('info'),esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+let tab=0,only=false,level=0,active,rows=[],favorites=new Set(),trail=[]
+try{favorites=new Set(JSON.parse(localStorage.forgeFavorites||'[]'))}catch{}
+const norm=x=>x.toLowerCase().replace(/[ _-]/g,''),uid=o=>o.tab+':'+o.k
+data.forEach((group,i)=>group.forEach(o=>{o.tab=i;o.idx=norm([o.n,o.k,o.vol,o.g,o.d,o.c,o.extra,o.type,o.trait,...o.a].join('|'))}))
+const crest=el('crest')
+function fgImeComposing(e){return !!(e&&(e.isComposing||e.keyCode===229))}
+let source='2026-12-14 存档快照'
+function refreshCombos(records){
+ source=records?'本次打开时的存档记录':'读取存档失败，显示上次记录'
+ if(records)for(const o of data[3]){
+ const f=records[o.k];o.g=f?'已探索':'未探索';o.record=f;o.idx=norm([o.n,o.k,o.g,o.d,o.c,...o.a].join('|'))
+ }
+ if(tab===3)render(active?.k)
+}
+function nav(){
+ crest.hidden=tab!==3
+ crest.innerHTML=['全部纹章',...new Set(data[3].flatMap(o=>o.a))].map(x=>'<option>'+x+'</option>').join('')
+
+ el('tabs').innerHTML=labels.map((l,i)=>'<button class="'+(i===tab?'on':'')+'" onclick="change('+i+')">'+l+'<small>'+data[i].length+'</small></button>').join('')
+ filter.innerHTML=(tab===3?['全部状态','已探索','未探索']:['全部分类',...new Set(data[tab].map(o=>o.g))]).map(x=>'<option>'+x+'</option>').join('')
+}
+function change(i){tab=i;q.value='';trail=[];nav();render()}
+function render(key){
+ document.body.classList.remove('detail')
+ const parts=q.value.trim().toLowerCase().split(/\s+/).map(norm)
+ rows=data[tab].filter(o=>(!only||favorites.has(uid(o)))&&(!filter.selectedIndex||o.g===filter.value)&&(tab!==3||!crest.selectedIndex||o.a.includes(crest.value))&&parts.every(p=>o.idx.includes(p)))
+ if(q.value){const score=o=>o.n===q.value||o.k===q.value?0:o.n.startsWith(q.value)?1:o.n.includes(q.value)?2:3;rows.sort((a,b)=>score(a)-score(b))}
+ el('count').textContent=labels[tab]+'　'+rows.length+' / '+data[tab].length+(tab===3?'　已探索 '+data[3].filter(o=>o.g==='已探索').length:'')+(only?'　仅收藏':'')
+ el('fav').className=only?'on':'';el('fav').textContent=(only?'★':'☆')+' 收藏 '+favorites.size
+ list.innerHTML=rows.map((o,i)=>'<button class="'+(tab===3&&o.g==='已探索'?'seen':'')+'" onclick="choose('+i+',true)"><span class=row>'+esc(o.n)+'<i>'+(favorites.has(uid(o))?'★':'')+'</i></span><small>'+esc(tab===3?o.g+' · '+o.c:tab===2?o.c:[o.g,o.type,...o.a].filter(Boolean).join(' · '))+'</small>'+(tab===3?'<small class=effect>'+esc(o.d)+'</small>':'')+'</button>').join('')||'<div class=empty>没有匹配的条目。试试重置筛选。</div>'
+ list.scrollTop=0;active=null
+ if(rows.length)choose(Math.max(0,rows.findIndex(o=>o.k===key)),!!key)
+ else info.innerHTML='<p class=empty>可以切换分类，或减少搜索词。</p>'
+}
+function link(i,k){let o=data[i].find(x=>x.k===k);return o?'<button class=link onclick="jump('+i+',\''+o.k+'\')">'+esc(o.n)+'　↗</button>':''}
+function related(i){const x=active.a[i];trail.push([tab,q.value,filter.value,only,active.k,crest.value]);tab=0;only=false;nav();q.value=x;render()}
+function jump(i,k){trail.push([tab,q.value,filter.value,only,active.k,crest.value]);tab=i;only=false;nav();q.value='';render(k)}
+function back(){if(!trail.length)return document.body.classList.remove('detail');let s=trail.pop();tab=s[0];only=s[3];nav();q.value=s[1];filter.value=s[2];crest.value=s[5];render(s[4])}
+function choose(i,focus){
+ if(!rows[i])return;active=rows[i];list.querySelector('.active')?.classList.remove('active');let b=list.children[i];b.classList.add('active');if(focus){b.scrollIntoView({block:'nearest'});document.body.classList.add('detail')};show();info.scrollTop=0
+}
+const sec=(s,v)=>'<h2>'+s+'</h2><p>'+v+'</p>'
+function show(){
+ let o=active,star=favorites.has(uid(o))
+ let html='<div class=top><button '+(trail.length?'':'id=back')+' onclick="back()">← 返回</button>'+esc([o.g,o.type,...(tab===2?[]:o.a)].filter(Boolean).join(' · '))+'<button onclick="save()">'+(star?'★ 已收藏':'☆ 收藏')+'</button></div><h1>'+esc(o.n)+'</h1><code>'+o.k+(o.vol?' · 模组 '+o.vol:'')+'</code>'
+ if(!tab){
+ html+='<h2>等级对照</h2><div class=levels>'+o.v.map((v,i)=>'<button class="'+(i===level?'on':'')+'" onclick="level='+i+';show()">Lv.'+(i+1)+(o.d.includes('{0}')?'　'+v:'')+'</button>').join('')+'</div>'+sec('符文效果',esc(o.d).replaceAll('{0}','<mark>'+o.v[level]+'</mark>'))+sec('图鉴开放条件',o.c)
+ if(!o.d.includes('{0}'))html+='<p class=hint>游戏说明未列出随等级变化的数值。</p>'
+ }else if(tab===1){
+ html+=sec('传说效果',esc(o.d))+(o.trait?sec('基础特性',esc(o.trait)):'')+sec('图鉴与获取',o.c)
+ if(o.line)html+=sec('传说开局',o.ok?'可以。出征中拾取后，在对应武器线花 3 余烬解锁传说节点。':'不计入这条武器线的传说开局。')+link(2,o.line)
+ }else if(tab===3){
+ const f=o.record||(o.g==='已探索'?{run:13,count:1}:null)
+ html+=sec('激活条件 · 同时满足',o.c.split(' + ').map(t=>'<mark>'+esc(t)+'</mark>').join(' ＋ '))+sec('共鸣效果',esc(o.d))+sec('探索记录',f?'已探索 · 首次出征第 '+Number(f.run)+' 局 · 累计 '+Number(f.count)+' 局':'未探索')+'<p class=hint>'+source+'。仅预览，不会解锁图鉴。</p><h2>查找对应纹章的符文</h2>'+o.a.map((x,i)=>'<button class=link onclick="related('+i+')">'+esc(x)+' ↗</button>').join('')
+ }else if(tab===4){
+ html+='<h2>2/4/6 件效果</h2>'+o.tiers.map(t=>'<h2>'+t.tier+' 件</h2>'+(t.branches?t.branches.map(b=>'<p><mark>'+esc(b.n)+(b.default?' · 默认':'')+'</mark> '+esc(b.t)+'</p>').join(''):'<p>'+esc(t.text)+'</p>')).join('')+'<p class=hint>2 件效果固定；4/6 件效果按分支生效，标“默认”的是默认分支。游戏内会按当前分支高亮。</p>'+
+ (()=>{const rel=data[3].filter(c=>c.a.includes(o.short));return rel.length?'<h2>相关组合共鸣</h2>'+rel.map(c=>link(3,c.k)).join(''):'';})()+
+ '<h2>查找对应纹章的符文</h2>'+(data[0].filter(r=>r.a.includes(o.short)).map(r=>link(0,r.k)).join('')||'<p class=hint>没有符文直接带这个纹章。</p>')
+ }else{
+ html+=sec('武器线开放条件',o.c)+sec('基础 → 进阶',o.d)+'<p class=hint>进阶需 3 余烬。锻造三级依次需 2、2、3 余烬。</p>'+sec('传说开局','出征中实际获得下列任意一件，再用 3 余烬解锁传说节点。只进入掉落池还不够。')+o.ids.map(k=>link(1,k)).join('')
+ let others=data[1].filter(x=>x.line===o.k&&!x.ok);if(others.length)html+='<h2>不计入开局的隐藏装备</h2>'+others.map(x=>link(1,x.k)).join('')
+ }
+ info.innerHTML=html+'<h2>查阅说明</h2><p class=hint>依据 1.1.2 正式版内置中文说明与配置。图鉴开放后仍受难度、内容开放时间和掉落规则限制。组合探索状态仅供本地查看。</p>'
+}
+function save(){let id=uid(active);favorites.has(id)?favorites.delete(id):favorites.add(id);try{localStorage.forgeFavorites=JSON.stringify([...favorites])}catch{}render(active.k)}
+el('fav').onclick=()=>{only=!only;change(tab)};el('reset').onclick=()=>{only=false;change(tab)}
+const refreshGuide=()=>{trail=[];render()}
+crest.onchange=filter.onchange=refreshGuide
+q.oninput=e=>{if(fgImeComposing(e))return;refreshGuide()}
+q.addEventListener('compositionend',refreshGuide)
+document.addEventListener('keydown',e=>{
+ if(document.body.classList.contains('shopOpen')){if(e.key==='Escape'&&!e.isComposing&&e.keyCode!==229){e.preventDefault();shopCloseShop()}return}
+ if(e.isComposing||e.keyCode===229||e.metaKey||e.altKey||e.ctrlKey||e.target===filter||e.target===crest)return
+ if(e.key==='/'&&e.target!==q){e.preventDefault();q.focus();q.select()}
+ if(['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();choose(Math.min(rows.length-1,Math.max(0,rows.indexOf(active)+(e.key==='ArrowDown'?1:-1))),true)}
+ if(e.key==='ArrowLeft'&&e.target!==q)back()
+ if(e.key==='Enter'&&e.target===q&&active)choose(rows.indexOf(active),true)
+ if(e.key==='Escape'){if(q.value){q.value='';render()}else if(trail.length||document.body.classList.contains('detail')&&innerWidth<=640)back();else window.webkit?.messageHandlers?.hide?.postMessage(1)}
+})
+change(3)
+</script></html>

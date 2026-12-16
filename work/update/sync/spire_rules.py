@@ -1,0 +1,169 @@
+"""Read the high-tower rule constants from parsed game scripts.
+
+The game stores most caps and tables in GDScript constants. Reading them at
+runtime keeps the catalog and the save validator aligned with the installed
+version instead of duplicating numbers in Python and JavaScript.
+
+A few values express game logic rather than data (for example the minimum
+enhance for an apex pick). Those stay in an explicit, version-keyed table so a
+new game version can be reviewed and enabled deliberately.
+"""
+from __future__ import annotations
+
+import re
+import struct
+
+SEMANTIC_RULES = {
+    "1.1.4": {
+        "apexMinEnhance": 4,
+        "crest10MinEnhance": 10,
+        "runeCrestMinGrade": 1,
+        "anyCrestEffect": "any_crest",
+        "echoCrestEffect": "echo_crest",
+        "ownCrestEffect": "own_crest",
+        "defaultRuneEffect": "level_up",
+    }
+}
+LEGACY_SLOT_NAMES = {
+    "weapon": "武器",
+    "head": "头盔",
+    "body": "护甲",
+    "boots": "靴子",
+}
+
+
+def _const(text, name):
+    match = re.search(r"(?m)^\d+ 57 " + re.escape(name) + r" 84 28 (.*)$", text)
+    if not match:
+        raise ValueError("missing game constant: " + name)
+    return match.group(1).strip()
+
+
+def _number(token):
+    if "." in token or "e" in token.lower():
+        return float(token)
+    value = int(token)
+    if value > 1_000_000:
+        return struct.unpack("<f", struct.pack("<I", value))[0]
+    return value
+
+
+def _int(text, name):
+    return int(_const(text, name))
+
+
+def _float(text, name):
+    return float(_number(_const(text, name)))
+
+
+def _string_array(text, name):
+    body = _const(text, name)
+    return re.findall(r"'([^']*)'", body)
+
+
+def _split(tokens):
+    parts = []
+    current = []
+    for token in tokens:
+        if token == "79":
+            parts.append(current)
+            current = []
+        else:
+            current.append(token)
+    if current:
+        parts.append(current)
+    return parts
+
+
+def _array(text, name):
+    body = _const(text, name)
+    tokens = body.split()
+    if len(tokens) < 2 or tokens[0] != "73" or tokens[-1] != "74":
+        raise ValueError("unsupported array constant: " + name)
+    parts = _split(tokens[1:-1])
+    if any(len(part) != 1 for part in parts):
+        raise ValueError("unsupported array element in: " + name)
+    return [_number(part[0]) for part in parts]
+
+
+def _vector2(text, name):
+    body = _const(text, name)
+    tokens = body.split()
+    if len(tokens) < 4 or tokens[0] != "Vector2" or tokens[1] != "77" or tokens[-1] != "78":
+        raise ValueError("unsupported Vector2 constant: " + name)
+    parts = _split(tokens[2:-1])
+    if len(parts) != 2 or any(len(part) != 1 for part in parts):
+        raise ValueError("unsupported Vector2 constant: " + name)
+    return [_number(parts[0][0]), _number(parts[1][0])]
+
+
+def _element_names(items_q, translate):
+    body = _const(items_q, "ELEMENT_NAMES")
+    return {name: key for name, key in re.findall(r"'([a-z_]+)' 84 '([A-Z0-9_]+)'", body)}
+
+
+def extract_rules(spire_gear_q, spire_runes_q, balance_q, items_q, weapon_lines_q, translate, version=None):
+    gear_grade_keys = _string_array(spire_gear_q, "GRADE_KEYS")
+    rune_grade_keys = _string_array(spire_runes_q, "GRADE_KEYS")
+    rune_effects = _string_array(spire_runes_q, "EFFECTS")
+    element_ids = _string_array(items_q, "WEAPON_ELEMENTS")
+    element_keys = _element_names(items_q, translate)
+    slots = _string_array(items_q, "SLOTS")
+    max_enhance = _int(spire_gear_q, "MAX_ENHANCE")
+    legend_grade = _int(spire_runes_q, "LEGEND")
+    semantic = dict(SEMANTIC_RULES.get(version, {}))
+    semantic.setdefault("apexMinEnhance", 4)
+    semantic.setdefault("crest10MinEnhance", max_enhance)
+    semantic.setdefault("runeCrestMinGrade", 1)
+    semantic.setdefault("anyCrestEffect", "any_crest")
+    semantic.setdefault("echoCrestEffect", "echo_crest")
+    semantic.setdefault("ownCrestEffect", "own_crest")
+    semantic.setdefault(
+        "defaultRuneEffect",
+        "level_up" if "level_up" in rune_effects else (rune_effects[0] if rune_effects else ""),
+    )
+
+    kinds = {}
+    for line in weapon_lines_q.splitlines():
+        kind = re.search(r"'kind' 84 '([a-z_]+)'", line)
+        klass = re.search(r"'class' 84 '([a-z]+)'", line)
+        if kind and klass:
+            kinds[kind.group(1)] = klass.group(1)
+    if not kinds:
+        raise ValueError("weapon lines contain no kind/class entries")
+    ranged_kinds = [kind for kind, klass in kinds.items() if klass != "melee"]
+
+    def label(key):
+        return translate(key) or key
+
+    def display(key):
+        return translate(key) or ""
+
+    slot_names = {}
+    for slot in slots:
+        slot_names[slot] = LEGACY_SLOT_NAMES.get(slot) or display("slot_" + slot) or slot
+
+    results = {
+        "maxEnhance": max_enhance,
+        "maxLines": _int(spire_gear_q, "MAX_LINES"),
+        "lineLevels": [int(x) for x in _array(spire_gear_q, "LINE_LEVELS")],
+        "socketLevels": [int(x) for x in _array(spire_gear_q, "SOCKET_LEVELS")],
+        "roll": _vector2(balance_q, "SPIRE_LINE_ROLL"),
+        "gradeScale": [float(x) for x in _array(balance_q, "SPIRE_LINE_GRADE_SCALE")],
+        "moldScale": _float(balance_q, "SPIRE_MOLD_SCALE"),
+        "grades": [{"id": index, "n": label(key)} for index, key in enumerate(gear_grade_keys)],
+        "runeGrades": [label(key) for key in rune_grade_keys],
+        # any_crest has no static translation (the game names the chosen crest);
+        # keep the old empty value and let the UI use its contextual label.
+        "runeEffects": {key: display("spire_rune_effect_" + key) for key in rune_effects},
+        "runeLevels": [int(x) for x in _array(spire_runes_q, "LEVELS")],
+        "legendRuneGrade": legend_grade,
+        "elements": [translate(element_keys.get(element) or ("gem_" + element)) or element for element in element_ids],
+        "elementIds": element_ids,
+        "slots": slots,
+        "slotNames": slot_names,
+        "rangedKinds": ranged_kinds,
+        "nameMax": _int(spire_gear_q, "NAME_MAX"),
+    }
+    results.update(semantic)
+    return results

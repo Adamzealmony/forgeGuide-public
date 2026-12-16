@@ -1,0 +1,16 @@
+.DS_Store
+__pycache__/
+*.pyc
+work/update/fresh.json
+work/update/sync/spire_catalog.json
+work/update/*.gdc
+work/update/*.gd.remap
+work/update/*.gd.q
+work/update/*.translation
+work/update/*.sgd
+work/update/*.binary
+outputs/
+win/dist/
+win/build/
+win/*.spec
+*.log
