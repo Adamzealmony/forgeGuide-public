@@ -31,6 +31,7 @@ s = s.replace(
 s = s.replace("source='2026-12-14", "source='2026-12-15")
 import sys
 out = P(sys.argv[1]) if len(sys.argv) > 1 else P("../../outputs/ForgeGuide.html")
+out.parent.mkdir(parents=True, exist_ok=True)
 with out.open("w", encoding="utf-8", newline="\n") as handle:
     handle.write(s)
 print("wrote", out, len(s))
