@@ -1,6 +1,6 @@
 # ForgeGuide
 
-Unofficial offline guide, high-tower workshop and save workbench for **GEARSMITH** on macOS and Windows. The current release, **v1.11.3**, targets **GEARSMITH 1.2.0**.
+Unofficial offline guide, high-tower workshop and save workbench for **GEARSMITH** on macOS and Windows. The current release, **v1.11.4**, targets **GEARSMITH 1.2.0**.
 
 The app includes 19 guide pages (runes, legendary gear, weapon unlocks, combo resonances, crests, artifacts, wings, thralls, spire talents, sets, normal equipment, material variants and extra 1.2.0 reference pages) and a 13-tab high-tower workshop. It reads your local save, shows the complete loadout including the fifth wing slot, and prepares validated save edits with preview, automatic backup and a read-back check. Worksite features include the Current Build editor, gear/rune forges, Evolution equipment, one-click target builds, Perfect Build templates and the live-backup restore flow.
 
@@ -9,6 +9,16 @@ The app includes 19 guide pages (runes, legendary gear, weapon unlocks, combo re
 ## Download
 
 See the [Releases](https://github.com/Adamzealmony/forgeGuide-public/releases) page for ready-to-use macOS and Windows builds and the feature guide. Release builds may include a generated offline guide snapshot; see the release notes and [NOTICE](NOTICE).
+
+## What changed in v1.11.4
+
+- **Rune descriptions now reflect actual quality**: the shared rune drawer used by Gear Workshop / Current Build and Rune Workshop scales the effect text to the rune's real grade (owned rune's grade, the rune workshop's selected quality, or the new rune's chosen quality). The Perfect Build rune drawer shows the same grade-scaled effect text for the current slot.
+- **Rune needs are matched across the whole build**: a rune's `needs` can be supplied by runes on other equipped pieces. The Terminal Hour build now shows 「需要 voidrot（已满足）」 instead of a false missing warning; removing all providers still reports missing.
+- **Unified rune rows across all three drawers**: Gear Workshop, Rune Workshop and Perfect Build now present the same order — name + key → category · 品质 (quality) · 纹章 (full Chinese crest names) → effect description → needs/provides. The Perfect drawer now shows quality and full crest names (e.g. 纹章 虚空纹章) instead of short `虚空`.
+- **Much clearer new-rune path**: in Gear Workshop / Current Build the rune source is now two prominent tabs — 我的符文 (clone owned) and ＋ 新建符文 (from the rune catalog) — with a top CTA 「＋ 从符文目录新建自定义符文」, a 新建模式 explanation, and a new-rune button in empty results. Switching to new-rune mode shows all 1261 catalog runes and the custom quality/crest/effect fields.
+- **Perfect Build picker layout**: search and filters use a roomy 2×2 grid (category / crest, sort / reset), with full-width selects that no longer truncate 全部分类 or 全部纹章.
+- **Codex opens on the first tab**: the initial view is now the 符文 (runes) list instead of 组合共鸣.
+- Includes all v1.11.3 changes below.
 
 ## What changed in v1.11.3
 
