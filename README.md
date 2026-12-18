@@ -1,6 +1,6 @@
 # ForgeGuide
 
-Unofficial offline guide, high-tower workshop and save workbench for **GEARSMITH** on macOS and Windows. The current release, **v1.11.2**, targets **GEARSMITH 1.2.0**.
+Unofficial offline guide, high-tower workshop and save workbench for **GEARSMITH** on macOS and Windows. The current release, **v1.11.3**, targets **GEARSMITH 1.2.0**.
 
 The app includes 19 guide pages (runes, legendary gear, weapon unlocks, combo resonances, crests, artifacts, wings, thralls, spire talents, sets, normal equipment, material variants and extra 1.2.0 reference pages) and a 13-tab high-tower workshop. It reads your local save, shows the complete loadout including the fifth wing slot, and prepares validated save edits with preview, automatic backup and a read-back check. Worksite features include the Current Build editor, gear/rune forges, Evolution equipment, one-click target builds, Perfect Build templates and the live-backup restore flow.
 
@@ -9,6 +9,15 @@ The app includes 19 guide pages (runes, legendary gear, weapon unlocks, combo re
 ## Download
 
 See the [Releases](https://github.com/Adamzealmony/forgeGuide-public/releases) page for ready-to-use macOS and Windows builds and the feature guide. Release builds may include a generated offline guide snapshot; see the release notes and [NOTICE](NOTICE).
+
+## What changed in v1.11.3
+
+- **New ninth Perfect Build preset — 终焉之刻 (Terminal Hour)**: a dedicated Umbral Dagger artifact build (5 sockets) with 8× Corrode Touch and 6× Corrode End (270% max-life corrosion burst per detonation), Bloodmoon 4-piece, 12 attack-speed / 9 life / 3 life% lines, and the Masked Assassin recommendation. A separate **Terminal Hour burst estimate** card models rune grade, Amplify Apex, and real HasteTempo/HasteChain hit rate; it is separate from the existing general DPS estimate and does not claim to model all weapon/proc damage.
+- **All faction-set selectors are now searchable drawers**: Perfect Build main gear and wings, Gear Workshop create/edit, and the one-click target set selector all show the full 2/3/4-piece effects in the drawer (searchable by name, id or effect text). The chosen target set is echoed with its effects on the one-click summary card.
+- **Crest10 rule corrected to a minimum of +10**: crest10 now requires `enhance >= 10` (and an Apex), not exactly +10. Enhancing a piece from +10 to +15/+30 (or higher on artifacts) keeps crest10; dropping below +10 or removing Apex clears it. The save validator, Perfect Build validation/UI, Gear Workshop, and one-click planner were all updated; the one-click planner no longer downgrades crest10 gear to +10.
+- **Wing crests are shown where wings are chosen**: wing base rows in Perfect Build, one-click build, Gear Workshop and Current Build now show associated crest names (e.g. 血契纹章、迅捷纹章) and can be searched by crest. Codex wing/character details map crest ids to Chinese names and include the Chinese names in search.
+- **Artifact enhancement can be selected across the full 0–+999 range** (previously the drawer stopped at +30), and the beyond-+10 growth formula is applied. Rune cards now stack extra-crest / effect fields vertically so long labels are not clipped.
+- Includes all v1.11.2 fixes below, including runtime sync preserving generated base stats.
 
 ## What changed in v1.11.2
 
