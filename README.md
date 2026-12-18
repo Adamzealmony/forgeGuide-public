@@ -1,6 +1,6 @@
 # ForgeGuide
 
-Unofficial offline guide, high-tower workshop and save workbench for **GEARSMITH** on macOS and Windows. The current release, **v1.11.1**, targets **GEARSMITH 1.2.0**.
+Unofficial offline guide, high-tower workshop and save workbench for **GEARSMITH** on macOS and Windows. The current release, **v1.11.2**, targets **GEARSMITH 1.2.0**.
 
 The app includes 19 guide pages (runes, legendary gear, weapon unlocks, combo resonances, crests, artifacts, wings, thralls, spire talents, sets, normal equipment, material variants and extra 1.2.0 reference pages) and a 13-tab high-tower workshop. It reads your local save, shows the complete loadout including the fifth wing slot, and prepares validated save edits with preview, automatic backup and a read-back check. Worksite features include the Current Build editor, gear/rune forges, Evolution equipment, one-click target builds, Perfect Build templates and the live-backup restore flow.
 
@@ -10,13 +10,17 @@ The app includes 19 guide pages (runes, legendary gear, weapon unlocks, combo re
 
 See the [Releases](https://github.com/Adamzealmony/forgeGuide-public/releases) page for ready-to-use macOS and Windows builds and the feature guide. Release builds may include a generated offline guide snapshot; see the release notes and [NOTICE](NOTICE).
 
-## What changed in v1.11.1
+## What changed in v1.11.2
+
+The v1.11.2 release fixes base stats disappearing after the app refreshes the codex from the live GEARSMITH PCK at startup: runtime sync now keeps the generated `statsText` for matching items and includes it in the search index. All v1.11.1 changes below are included.
+
 
 - **Searchable selection drawers**: equipment base, clone, wing, crest and enhancement dropdowns are now searchable drawers; rows are clearly marked 普通 / 传说 / 神器 / 材质变体 / 下架. Legendary bases are visible by default in the gear workshop; picking a legendary base or material variant in Perfect Build turns on the matching allow toggle.
 - **Base stats everywhere**: damage, attack speed, reach, projectile speed, crit chance, crit damage, life, move speed, dash cooldown, damage taken, gold find and pierce are shown in the codex, warehouse list/detail, Current Build, Perfect Build, one-click build, base drawers and Evolution cards.
 - **Codex expanded to 19 pages**: added 85 normal equipment entries and 510 material-variant entries (with slot filters, stats, traits and high-tower availability notes); weapon-unlock pages now list legendary weapon stats and base/advanced base stats; the 10 thralls show their per-grade attack/speed/growth/socket ranges.
 - **Legendary effects and unnatural-grade hints**: legendary/artifact/wing effect text is shown across the workshop; legendary bases below epic (3) and artifacts below legendary (4) get non-blocking warnings.
 - **Evolution page**: fixed the rarity dropdown text being clipped to an arrow-only control (now wide enough to show 普通/精良/稀有/史诗/神话).
+- **Runtime sync**: the app reads the live PCK at startup and refreshes the five original codex groups; generated base stats are now merged back so legendary equipment stats and weapon-unlock stats stay visible after “已同步本机游戏”.
 
 ## What changed in v1.11.0 (GEARSMITH 1.2.0)
 
