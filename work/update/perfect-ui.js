@@ -832,18 +832,49 @@ function shopPerfectLineOptionsHtml(gi, li, state) {
   return rows.map(spec => '<option value="' + shopAttr(spec.id) + '"' +
     (spec.id === line.id ? " selected" : "") + ">" + esc(spec.name || spec.id || line.id) + "</option>").join("");
 }
-function shopPerfectRunePickerItemHtml(key, rune, on) {
+function shopPerfectRuneDesc(key, grade) {
+  if (typeof shopRuneBaseDesc === "function") return shopRuneBaseDesc(key, grade);
+  let guide = null;
+  if (typeof shopRuneIndex === "function") guide = shopRuneIndex()[key];
+  else if (typeof data !== "undefined" && data && Array.isArray(data[0])) {
+    guide = data[0].find(row => row && row.k === key) || null;
+  }
+  if (!guide) return "";
+  let desc = String(guide.d || "");
+  if (Array.isArray(guide.v) && guide.v.length) {
+    const gi = Math.max(0, Math.min(Number(grade) || 0, guide.v.length - 1));
+    if (guide.v[gi] !== undefined) desc = desc.replaceAll("{0}", String(guide.v[gi]));
+  }
+  return desc;
+}
+function shopPerfectRuneGradeName(grade) {
+  if (typeof shopRuneGradeName === "function") return shopRuneGradeName(grade);
+  const names = shopPerfectSpire().runeGrades || ["普通", "稀有", "传说"];
+  const index = Math.max(0, Math.min(names.length - 1, Number(grade) || 0));
+  return names[index] || "";
+}
+function shopPerfectRunePickerItemHtml(key, rune, on, grade) {
   const tags = [];
   const needs = Array.isArray(rune.needs) ? rune.needs : [];
   const provides = Array.isArray(rune.provides) ? rune.provides : [];
-  const aliases = Array.isArray(rune.a) ? rune.a : [];
+  const useGrade = grade === undefined
+    ? shopPerfectNum(shopPerfectSpire().legendRuneGrade, 2)
+    : grade;
+  const desc = shopPerfectRuneDesc(key, useGrade);
+  const crests = shopPerfectRuneCrestIds(rune).map(shopPerfectCrestName).filter(Boolean);
+  const meta = [
+    rune.g || "",
+    "品质 " + shopPerfectRuneGradeName(useGrade),
+    crests.length ? "纹章 " + crests.join("、") : "",
+  ].filter(Boolean).join(" · ");
   if (needs.length) tags.push("需 " + needs.join("/"));
   if (provides.length) tags.push("供 " + provides.join("/"));
   return '<button type="button" class="perfectRunePickItem' + (on ? ' on' : '') +
     '" onclick="shopPerfectPickRune(\'' + shopAttr(key) + '\')">' +
-    '<b>' + esc(rune.n || key) + '</b><small>' + esc(rune.g || "") +
-    (aliases.length ? ' · ' + esc(aliases.join("、")) : "") +
-    '</small>' + (tags.length ? '<small>' + esc(tags.join(" · ")) + '</small>' : "") +
+    '<span class="perfectRunePickTitle"><b>' + esc(rune.n || key) + '</b><i>' + esc(key) + '</i></span>' +
+    (meta ? '<small>' + esc(meta) + '</small>' : '') +
+    (desc ? '<small class="perfectRuneDesc">' + esc(desc) + '</small>' : "") +
+    (tags.length ? '<small>' + esc(tags.join(" · ")) + '</small>' : "") +
     '</button>';
 }
 function shopPerfectRuneGroups() {
@@ -939,6 +970,9 @@ function shopPerfectRunePickerList(query) {
   const gear = shopPerfectState.gear[picker.gi];
   const rune = gear && gear.runes ? gear.runes[picker.ri] : null;
   const selected = rune ? rune.key : "";
+  const descGrade = rune && Number.isFinite(Number(rune.grade))
+    ? Number(rune.grade)
+    : shopPerfectNum(shopPerfectSpire().legendRuneGrade, 2);
   let html = "";
   let group = null;
   let count = 0;
@@ -950,7 +984,7 @@ function shopPerfectRunePickerList(query) {
         group = groupName;
       }
     }
-    html += shopPerfectRunePickerItemHtml(key, base, key === selected);
+    html += shopPerfectRunePickerItemHtml(key, base, key === selected, descGrade);
     count++;
   }
   const selectedBase = shopPerfectRuneBase(selected);
@@ -958,7 +992,7 @@ function shopPerfectRunePickerList(query) {
       !shopPerfectRuneFitsState(selected, shopPerfectState) &&
       shopPerfectRunePickerMatch(selected, selectedBase, picker, q)) {
     html = '<div class="perfectPickerGroup">当前（不适用当前武器）</div>' +
-      shopPerfectRunePickerItemHtml(selected, selectedBase, true) + html;
+      shopPerfectRunePickerItemHtml(selected, selectedBase, true, descGrade) + html;
     count++;
   }
   if (!count) html = '<div class="hint">没有匹配的适用符文。</div>';
@@ -970,18 +1004,18 @@ function shopPerfectRunePickerToolsHtml() {
   const groups = shopPerfectRuneGroups();
   const crests = shopPerfectRuneCrestOrder();
   const sorts = [["group", "分类"], ["name", "名称"]];
-  return '<div class="bdRuneDrawerTools" id="perfectRunePickerTools">' +
-    '<select id="perfectRunePickerGroup" aria-label="符文分类" onchange="shopPerfectRunePickerSet(\'group\',this.value)">' +
+  return '<div class="bdRuneDrawerTools perfectRunePickerTools" id="perfectRunePickerTools">' +
+    '<label class="perfectRunePickerField"><select id="perfectRunePickerGroup" aria-label="符文分类" onchange="shopPerfectRunePickerSet(\'group\',this.value)">' +
       '<option value="">全部分类</option>' +
       groups.map(g => '<option value="' + shopAttr(g) + '"' + (picker.group === g ? " selected" : "") + ">" + esc(g) + "</option>").join("") +
-    "</select>" +
-    '<select id="perfectRunePickerCrest" aria-label="纹章" onchange="shopPerfectRunePickerSet(\'crest\',this.value)">' +
+    "</select></label>" +
+    '<label class="perfectRunePickerField"><select id="perfectRunePickerCrest" aria-label="纹章" onchange="shopPerfectRunePickerSet(\'crest\',this.value)">' +
       '<option value="">全部纹章</option>' +
       crests.map(id => '<option value="' + shopAttr(id) + '"' + (picker.crest === id ? " selected" : "") + ">" + esc(shopPerfectCrestName(id)) + "</option>").join("") +
-    "</select>" +
-    '<select id="perfectRunePickerSort" aria-label="排序" onchange="shopPerfectRunePickerSet(\'sort\',this.value)">' +
+    "</select></label>" +
+    '<label class="perfectRunePickerField"><select id="perfectRunePickerSort" aria-label="排序" onchange="shopPerfectRunePickerSet(\'sort\',this.value)">' +
       sorts.map(([value, label]) => '<option value="' + value + '"' + (picker.sort === value ? " selected" : "") + ">" + esc(label) + "</option>").join("") +
-    "</select>" +
+    "</select></label>" +
     '<button type="button" id="perfectRunePickerReset" onclick="shopPerfectRunePickerReset()">重置筛选</button>' +
     "</div>";
 }

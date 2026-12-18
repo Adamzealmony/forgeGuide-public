@@ -487,11 +487,21 @@ function shopPerfectTriggerAudit(state) {
   const effective = shopPerfectEffectiveState(state);
   const entries = [];
   const weaponTag = shopPerfectWeaponElementTag(effective);
+  // Rune needs are build-wide: another gear's rune can provide the tag this
+  // rune's tooltip asks for.  Audit against every equipped rune, excluding
+  // only the rune being checked itself, instead of same-piece runes only.
+  const allRunes = [];
+  for (const gear of effective.gear || []) {
+    for (const rune of gear.runes || []) {
+      const base = shopPerfectRuneBase(rune.key);
+      if (base) allRunes.push({rune, base});
+    }
+  }
   for (let gi = 0; gi < (effective.gear || []).length; gi++) {
     const gear = effective.gear[gi];
     const runes = (gear.runes || []).map(rune => ({rune, base: shopPerfectRuneBase(rune.key)})).filter(row => row.base);
     for (const row of runes) {
-      const bases = runes.filter(other => other.rune !== row.rune).map(other => other.base);
+      const bases = allRunes.filter(other => other.rune !== row.rune).map(other => other.base);
       const provided = new Set();
       if (weaponTag) provided.add(weaponTag);
       let otherAction = false;

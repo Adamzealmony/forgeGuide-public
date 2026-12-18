@@ -422,13 +422,7 @@ function shopBdSetSectionHtml(gears) {
 }
 
 function shopBdRuneDesc(key, grade) {
-  const guide = shopRuneIndex()[key] || {};
-  let desc = String(guide.d || '');
-  if (Array.isArray(guide.v) && guide.v.length) {
-    const gi = Math.max(0, Math.min(Number(grade) || 0, guide.v.length - 1));
-    if (guide.v[gi] !== undefined) desc = desc.replaceAll('{0}', String(guide.v[gi]));
-  }
-  return desc;
+  return shopRuneBaseDesc(key, grade);
 }
 
 function shopBdCreateSocketLabel(s, i) {
@@ -1020,15 +1014,27 @@ function shopBdRuneDrawerItemHtml(row) {
   const meta = row.meta || {};
   const val = shopBdRuneDrawerValue(row);
   const selected = d.pick !== undefined && d.pick !== null && String(d.pick) === String(val);
-  const grade = row.kind === 'owned' ? row.grade : -1;
-  const desc = shopBdRuneDesc(row.key, Math.max(0, grade));
+  // Base-rune rows have no stored grade.  In the rune workshop they inherit
+  // the rune's currently selected quality; in the create-socket catalog they
+  // preview the new rune's chosen quality.  Otherwise their {0} values would
+  // always show the lowest grade regardless of the level being built.
+  let descGrade = row.kind === 'owned' ? (Number(row.grade) || 0) : 0;
+  if (row.kind !== 'owned') {
+    if (d.mode === 'runeWorkshop' && typeof shopRune !== 'undefined' && shopRune) {
+      descGrade = Number(shopRune.grade) || 0;
+    } else if (d.mode === 'createSocket' && d.source === 'catalog') {
+      descGrade = Number(d.customGrade) || 0;
+    }
+  }
+  const desc = shopBdRuneDesc(row.key, descGrade);
   const crests = row.kind === 'owned'
     ? Array.from(new Set(row.crests)).map(id => shopCrestName(id)).join('、')
     : shopBdRuneCrestIds(meta).map(id => shopCrestName(id)).join('、');
   const bits = [];
-  if (row.kind === 'owned') bits.push('拥有 #' + row.uid + ' · ' + shopRuneGradeName(row.grade));
-  else bits.push(d.mode === 'createSocket' ? '符文目录 · 新建（可自定义）' : '基础符文');
+  if (row.kind === 'owned') bits.push('拥有 #' + row.uid);
+  else bits.push(d.mode === 'createSocket' ? '新建符文' : '基础符文');
   bits.push(row.group || '');
+  bits.push('品质 ' + shopRuneGradeName(descGrade));
   if (crests) bits.push('纹章 ' + crests);
   return '<button type="button" class="bdDrawerItem' + (selected ? ' on' : '') + '" onclick="shopBdRuneDrawerPick(\'' + shopAttr(String(val)) + '\')">' +
     '<span class="bdDrawerTitle"><b>' + esc(base.n || row.key) + '</b><i>' + esc(row.key) + '</i></span>' +
@@ -1046,9 +1052,13 @@ function shopBdRuneDrawerListHtml() {
   const rows = shopBdRuneDrawerFiltered();
   if (shopRuneDrawer && shopRuneDrawer.mode === 'createSocket') {
     const selected = shopRuneDrawer.pick;
+    const finding = shopRuneDrawer.source !== 'catalog';
     return '<button type="button" class="bdDrawerItem' + (String(selected) === '0' ? ' on' : '') + '" onclick="shopBdRuneDrawerPick(\'0\')">' +
       '<span class="bdDrawerTitle"><b>不镶符文</b><i>空孔</i></span><small>把这个孔恢复为空。</small></button>' +
-      (rows.length ? rows.map(shopBdRuneDrawerItemHtml).join('') : '<p class="hint">没有符合筛选的可用符文。先到符文工坊新建。</p>');
+      (rows.length ? rows.map(shopBdRuneDrawerItemHtml).join('') :
+        '<p class="hint">没有符合筛选的符文。' +
+        (finding ? '没有想要的？<button type="button" onclick="shopBdRuneDrawerSet(\'source\',\'catalog\')">＋ 从符文目录新建</button>' : '可以换一个搜索词或筛选。') +
+        '</p>');
   }
   return rows.length ? rows.map(shopBdRuneDrawerItemHtml).join('') : '<p class="hint">没有符合筛选的符文。</p>';
 }
@@ -1060,11 +1070,6 @@ function shopBdRuneDrawerOptionsHtml() {
   const crests = (shopCatalog.crestOrder || []).map(id => '<option value="' + shopAttr(id) + '"' + (d.crest === id ? ' selected' : '') + '>' + esc(shopCrestName(id)) + '</option>').join('');
   const grades = (shopCatalog.spire && shopCatalog.spire.runeGrades) || ['普通', '稀有', '传说'];
   let html = '<div class="bdRuneDrawerTools">';
-  if (d.mode === 'createSocket') {
-    html += '<select aria-label="符文来源" onchange="shopBdRuneDrawerSet(\'source\',this.value)">' +
-      '<option value="owned"' + (d.source !== 'catalog' ? ' selected' : '') + '>我的符文（克隆）</option>' +
-      '<option value="catalog"' + (d.source === 'catalog' ? ' selected' : '') + '>符文目录（新建 / 自定义）</option></select>';
-  }
   html +=
     '<select aria-label="符文分类" onchange="shopBdRuneDrawerSet(\'group\',this.value)"><option value="">全部分类</option>' +
     groups.map(g => '<option value="' + shopAttr(g) + '"' + (d.group === g ? ' selected' : '') + '>' + esc(g) + '</option>').join('') + '</select>' +
@@ -1077,6 +1082,20 @@ function shopBdRuneDrawerOptionsHtml() {
     [['name', '名称'], ['group', '分类'], ['grade', '品质'], ['uid', 'UID']].map(([v, n]) =>
       '<option value="' + v + '"' + ((d.sort || 'name') === v ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</select></div>';
   return html;
+}
+
+function shopBdRuneSourceTabsHtml(d) {
+  if (!d || d.mode !== 'createSocket') return '';
+  const catalog = d.source === 'catalog';
+  const tab = (source, title, sub) => {
+    const on = source === 'catalog' ? catalog : !catalog;
+    return '<button type="button" class="' + (on ? 'on' : '') + '" aria-pressed="' + (on ? 'true' : 'false') +
+      '" onclick="shopBdRuneDrawerSet(\'source\',\'' + source + '\')">' + title + '<span>' + sub + '</span></button>';
+  };
+  return '<div class="bdRuneSourceTabs" role="group" aria-label="符文来源">' +
+    tab('owned', '我的符文', '克隆已有符文') +
+    tab('catalog', '＋ 新建符文', '从符文目录自定义') +
+    '</div>';
 }
 
 function shopBdRuneDrawerFootHtml() {
@@ -1124,8 +1143,8 @@ function shopBdRuneDrawerHtml() {
   const title = isSocket ? '选择符文（造武器 · 符文孔 ' + (d.index + 1) + '）' : '选择基础符文（造符文）';
   const drawerHint = isSocket
     ? (d.source === 'catalog'
-      ? '当前显示全部 ' + Object.keys(shopCatalog.runes || {}).length + ' 条符文目录（含 548 条倍率符文）；选中基础符文后可在下方自定义品质 / 额外纹章 / 效果（默认普通），确认后作为新符文加入本次写入。'
-      : '从已拥有符文中选择；会克隆成新的符文 uid，不改原符文。想找未拥有的符文可把「来源」切到符文目录。')
+      ? '新建模式：从全部 ' + Object.keys(shopCatalog.runes || {}).length + ' 条符文目录选基础符文，下方自定义品质 / 额外纹章 / 效果（默认普通）；确认后作为新符文加入本次写入。'
+      : '从已拥有符文中选择（会克隆成新符文 uid，不改原符文）。没有想要的？用上方「＋ 新建符文」从符文目录自定义。')
     : '目录现已包含 548 条倍率符文，搜索 / 分类 / 纹章筛选后确认。';
   return '<div class="perfectPickerBackdrop" onclick="if(event.target===this)shopCloseRuneDrawer()">' +
     '<div class="perfectPicker" role="dialog" aria-modal="true" aria-label="' + esc(title) + '" ' +
@@ -1133,10 +1152,16 @@ function shopBdRuneDrawerHtml() {
     '<div class="perfectPickerHead"><div><b>' + esc(title) + '</b>' +
     '<div class="hint">' + esc(drawerHint) +
     '</div></div><button type="button" onclick="shopCloseRuneDrawer()">关闭</button></div>' +
+    shopBdRuneSourceTabsHtml(d) +
     '<input id="shopRuneDrawerSearch" class="perfectPickerSearch" type="search" autocomplete="off" ' +
     'placeholder="搜索名称、ID、分类、纹章、需求 / 提供…" value="' + shopAttr(d.query || '') + '" ' +
     'oninput="shopBdRuneDrawerSearch(this.value)" aria-label="搜索符文">' +
     '<div class="hint" id="shopBdRuneDrawerCount" style="padding:4px 14px 5px">共 ' + rows.length + ' 枚</div>' +
+    (isSocket
+      ? '<div class="bdRuneNewHint">' + (d.source === 'catalog'
+        ? '正在新建符文：挑一个基础符文 → 在下方设置品质 / 纹章 / 效果 → 点「确认选择」加入本次写入。'
+        : '没找到想要的？<button type="button" onclick="shopBdRuneDrawerSet(\'source\',\'catalog\')">＋ 从符文目录新建自定义符文</button>') + '</div>'
+      : '') +
     shopBdRuneDrawerOptionsHtml() +
     '<div class="perfectPickerList" id="shopBdRuneDrawerList">' + shopBdRuneDrawerListHtml() + '</div>' +
     shopBdRuneDrawerFootHtml() + '</div></div>';
@@ -1199,6 +1224,19 @@ function shopBdRuneDrawerSearch(value) {
 
 function shopBdRuneDrawerSet(field, value) {
   if (!shopRuneDrawer) return;
+  if (field === 'source') {
+    if (shopRuneDrawer.source === value) return;
+    shopRuneDrawer.source = value;
+    shopRuneDrawer.query = '';
+    shopRuneDrawer.group = '';
+    shopRuneDrawer.crest = '';
+    shopRuneDrawer.grade = '';
+    shopRuneDrawer.pick = '';
+    shopRender();
+    const input = document.getElementById('shopRuneDrawerSearch');
+    if (input) input.focus();
+    return;
+  }
   if (field === 'customGrade') shopRuneDrawer.customGrade = Number(value) || 0;
   else shopRuneDrawer[field] = value;
   if (field.indexOf('custom') === 0) shopBdRuneCustom(shopRuneDrawer);

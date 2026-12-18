@@ -298,6 +298,15 @@ function shopRuneIndex() {
   }
   return shopRuneIndexCache.map;
 }
+function shopRuneBaseDesc(key, grade) {
+  const guide = shopRuneIndex()[key] || {};
+  let desc = String(guide.d || '');
+  if (Array.isArray(guide.v) && guide.v.length) {
+    const gi = Math.max(0, Math.min(Number(grade) || 0, guide.v.length - 1));
+    if (guide.v[gi] !== undefined) desc = desc.replaceAll('{0}', String(guide.v[gi]));
+  }
+  return desc;
+}
 function shopCrestToId() {
   if (!shopCrestNameCache || shopCrestNameCache.catalog !== shopCatalog) {
     const map = {};
