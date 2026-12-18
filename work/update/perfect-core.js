@@ -57,6 +57,33 @@ function shopPerfectEnhanceCap(gear) {
   }
   return shopPerfectNum(spire.maxEnhance, 10);
 }
+function shopPerfectEnhanceValue(gear) {
+  const spire = shopPerfectSpire();
+  const item = shopPerfectItem(gear && gear.base);
+  if (!item || item.slot === "wings") return 0;
+  const weapon = item.slot === "weapon";
+  const table = weapon ? spire.enhanceDamage : spire.enhanceLife;
+  if (!Array.isArray(table) || !table.length) return 0;
+  const level = Math.max(0, Math.floor(shopPerfectNum(gear && gear.enhance, 0)));
+  const top = table.length - 1;
+  let value;
+  if (level <= top) {
+    value = shopPerfectNum(table[level], 0);
+  } else {
+    // 1.2.0 Balance.spire_enhance(): past +10 the base bonus (weapon damage
+    // percentage, or life measured against the 3 × base-life life share)
+    // grows by SPIRE_ENHANCE_PAST_GROWTH each level, snapped to 0.1.
+    const grow = Math.pow(shopPerfectNum(spire.enhancePastGrowth, 1.04), level - top);
+    const topValue = shopPerfectNum(table[top], 0);
+    if (weapon) {
+      value = ((1 + topValue / 100) * grow - 1) * 100;
+    } else {
+      const share = shopPerfectNum(spire.enhanceLifeShare, shopPerfectNum(spire.heroBaseLife, 50) * 3);
+      value = (topValue + share) * grow - share;
+    }
+  }
+  return Math.round(value * 10) / 10;
+}
 function shopPerfectCrest10Enhance() {
   return shopPerfectNum(shopPerfectSpire().crest10MinEnhance, 10);
 }
@@ -322,6 +349,88 @@ function shopPerfectRuneLevels(state) {
     }
   }
   return rows;
+}
+
+/* ---------- 终焉之刻（corrode_end）专用估算 ----------
+ * 常规 DPS 模型只算直伤/元素/少量传说，不模拟倍率符文。
+ * 这里只估算“虚蚀满层 → 终焉之刻核爆”的最大生命部分：
+ * 读取符文当前等级、apex_amplify ×3、15 层基础上限、每次攻击实际段数。
+ * 不包含 100% 武器伤害、普通直伤、迅捷 6·鼓点叠攻速、虚空裂隙叠层，
+ * 也不把血契 2 / 枯萎 4 等条件增伤计入基础值（单列 boostedPct 供参考）。
+ */
+function shopPerfectTerminalHour(calc) {
+  if (!calc || !Array.isArray(calc.runes)) return null;
+  const spire = shopPerfectSpire();
+  const totals = {};
+  for (const row of calc.runes) {
+    const key = row.rune && row.rune.key;
+    if (key !== "corrode_touch" && key !== "corrode_end" && key !== "corrode_deep") continue;
+    const values = (row.base && row.base.values) || [];
+    const level = Math.max(1, Math.min(values.length, shopPerfectNum(row.level, 1)));
+    let value = shopPerfectNum(values[level - 1], 0);
+    if (key !== "corrode_touch" && row.gear && row.gear.apex === "apex_amplify") {
+      value *= shopPerfectNum((shopPerfectApex("apex_amplify") || {}).max, 3);
+    }
+    totals[key] = (totals[key] || 0) + value;
+  }
+  const touch = shopPerfectNum(totals.corrode_touch, 0);
+  const end = shopPerfectNum(totals.corrode_end, 0);
+  if (!(touch > 0) || !(end > 0)) return null;
+  const cap = 15 + shopPerfectNum(totals.corrode_deep, 0);
+  const hitsToFull = Math.max(1, Math.ceil(cap / touch));
+  const weaponRow = (calc.gear || []).find(row => row && row.slot === "weapon");
+  const weaponItem = (weaponRow && weaponRow.item) || (weaponRow && shopPerfectItem(weaponRow.base)) || null;
+  const attackSpeed = shopPerfectNum(calc.stats && calc.stats.attackSpeed, 0);
+  const nativeScale = shopPerfectNum(calc.stats && calc.stats.nativeScale, 1);
+  /* 实际命中速率不能用 comboHits（那是 UI 元数据）。按 HasteTempo/HasteChain：
+   * base=武器原始攻击速度；rate=min(attackSpeed/base,5)；motion=min(rate,2.5)；
+   * 近战：主挥击周期 wait=1/(base*motion)，每挥击预算 rate/motion-1 条额外 cut，
+   * 持续近似为 hits/s = attackSpeed（最高 5×base）。
+   * 远程/魂灵：主挥击周期被 cycle=hits/(base*rate) 拉长，hits/s 也≈min(attackSpeed,5×base)。
+   * 两者在 rate>=2.5 后统一成 min(attackSpeed,5×base)；用逐类公式以保留低速率/上限。 */
+  const weaponClass = String((spire.weaponClasses || {})[(weaponItem && weaponItem.kind) || ""] || "");
+  const baseSpeed = shopPerfectNum(weaponItem && weaponItem.baseStats && weaponItem.baseStats.attack_speed, 1);
+  const rate = Math.min(5, attackSpeed / Math.max(0.1, baseSpeed));
+  const motion = Math.min(rate, 2.5);
+  const wait = 1 / Math.max(0.1, baseSpeed * Math.max(0.1, motion));
+  const chainHits = rate < 2 - 0.0001 ? 1 : Math.max(2, Math.min(5, Math.floor(rate + 0.0001)));
+  let hitsPerAttack = 1;
+  let hitsPerSec = attackSpeed;
+  if (weaponClass === "melee" && (weaponItem && weaponItem.kind) !== "furnace") {
+    // HasteChain 的持续额外 cut 预算：每挥击 rate/motion - 1（可跨挥击累积），
+    // 主挥击仍按 wait；因此总命中 ≈ (1+perSwing)/wait = attackSpeed，封顶 5×base。
+    const perSwing = Math.max(0, rate / motion - 1);
+    hitsPerAttack = 1 + perSwing;
+    hitsPerSec = Math.min(5 * baseSpeed, (1 + perSwing) / wait);
+  } else if (weaponClass === "soul" || weaponClass === "ranged" || weaponClass === "tome") {
+    // 远程/魂灵主挥击周期：max(wait, cycle)，cycle=chainHits/(base*rate)。
+    const cycle = chainHits / Math.max(0.1, baseSpeed * Math.max(0.0001, rate));
+    hitsPerAttack = chainHits;
+    hitsPerSec = Math.min(5 * baseSpeed, chainHits / Math.max(wait, cycle));
+  } else {
+    // furnace 没有 HasteChain；/ 未知类别按主挥击单次命中保守估算。
+    hitsPerAttack = 1;
+    hitsPerSec = 1 / wait;
+  }
+  const explosionsPerSec = hitsPerSec / hitsToFull;
+  const normalPct = end * nativeScale;
+  const bossPct = normalPct * 0.1;
+  const crest = calc.crestCounts || {};
+  const weakened = shopPerfectNum(crest.wither, 0) >= 4 ? 15 : 0;
+  // 血契 2 的“高血 +15%”只在带 blood_rage/strong_blood 装备特性时计入（见 blood.gd damage_scale）；
+  // 本模板没有这些特性，所以不乘。枯萎 4 的瘟疫 +15% 是实际生效的通用 action damage_scale。
+  const boostedPct = normalPct * (1 + weakened / 100);
+  return {
+    ok: true,
+    weaponKey: weaponItem && weaponItem.key,
+    weaponName: weaponItem && weaponItem.n,
+    weaponClass, baseSpeed, rate, motion, wait, chainHits,
+    touch, end, cap, hitsToFull, hitsPerAttack, attackSpeed, hitsPerSec, explosionsPerSec,
+    nativeScale, normalPct, bossPct, weakened, boostedPct,
+    normalPctPerSec: normalPct * explosionsPerSec,
+    bossPctPerSec: bossPct * explosionsPerSec,
+    boostedPctPerSec: boostedPct * explosionsPerSec,
+  };
 }
 
 const SHOP_PERFECT_ELEMENT_TAGS = {
@@ -617,8 +726,7 @@ function shopPerfectCalc(state) {
     }
     const enhance = shopPerfectNum(gear.enhance, 0);
     addAffix(item.slot === "weapon" ? "damage_pct" : "life",
-      shopPerfectNum((item.slot === "weapon" ? spire.enhanceDamage : spire.enhanceLife) &&
-        (item.slot === "weapon" ? spire.enhanceDamage : spire.enhanceLife)[enhance], 0));
+      shopPerfectEnhanceValue(gear));
     if (gear.apex) {
       const apex = shopPerfectApex(gear.apex);
       if (!apex) {
@@ -638,8 +746,8 @@ function shopPerfectCalc(state) {
     }
     if (gear.crest10) {
       if (!catalog.crests[gear.crest10]) error(item.n + " 的纹章十不存在：" + gear.crest10);
-      if (enhance !== shopPerfectCrest10Enhance()) {
-        error(item.n + " 的纹章十需要恰好 +" + shopPerfectCrest10Enhance() + "。");
+      if (enhance < shopPerfectCrest10Enhance()) {
+        error(item.n + " 的纹章十至少需要 +" + shopPerfectCrest10Enhance() + "。");
       }
       if (!gear.apex) {
         error(item.n + " 的纹章十需要先设置 Apex。");

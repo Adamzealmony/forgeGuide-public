@@ -1104,6 +1104,13 @@ function shopBaseDrawerBadges(item) {
 function shopBaseDrawerBadgeText(item) {
   return shopBaseDrawerBadges(item).join(' / ');
 }
+function shopBaseDrawerCrestNames(row) {
+  if (!row) return [];
+  const ids = Array.isArray(row.crests)
+    ? row.crests
+    : (row.item && Array.isArray(row.item.crests) ? row.item.crests : []);
+  return ids.map(shopCrestName).filter(Boolean);
+}
 function shopBaseSpecialBadgeText(item) {
   return shopBaseDrawerBadges(item).filter(label => label !== '普通').join(' / ');
 }
@@ -1131,6 +1138,7 @@ function shopBaseDrawerChoices() {
       rows.push({
         key: String(gear.uid), item, name: shopGearTitle(gear), category: slot || '',
         badges: shopBaseDrawerBadges(item),
+        crests: item.crests || [],
         detail: '#' + gear.uid + ' · ' + shopSlotName(slot) + ' · ' + shopGradeName(gear.grade) + ' · +' + gear.enhance +
           (gear.set && shopCatalog.sets && shopCatalog.sets[gear.set] ? ' · 套装 ' + shopCatalog.sets[gear.set].n : ''),
         effect: shopItemEffectSummary(item), current: String(gear.uid) === current,
@@ -1151,6 +1159,7 @@ function shopBaseDrawerChoices() {
         ? '保留当前尾翼（' + shopGearTitle(currentWing) + (currentWing.set ? ' / ' + shopBuildSetName(currentWing.set) : ' / 无套装') + '）'
         : '保留当前尾翼（未装备）',
       category: 'wing', badges: ['当前'],
+      crests: currentWing ? ((shopItem(currentWing.base) || {}).crests || []) : [],
       detail: '不新建尾翼；选择目标套装时只原地改当前尾翼的 set。',
       effect: '', current: !shopBuildWingBase, special: true,
     });
@@ -1158,6 +1167,7 @@ function shopBaseDrawerChoices() {
     for (const [key, item] of Object.entries(shopCatalog.wings || {})) {
       wingRows.push({
         key, item, name: item.n || key, category: 'wing', badges: ['尾翼'],
+        crests: item.crests || [],
         detail: item.kindName || '尾翼', effect: shopItemEffectSummary(item), current: key === current,
       });
     }
@@ -1168,6 +1178,7 @@ function shopBaseDrawerChoices() {
     for (const [key, item] of Object.entries(shopCatalog.wings || {})) {
       rows.push({
         key, item, name: item.n || key, category: 'wing', badges: shopBaseDrawerBadges(item),
+        crests: item.crests || [],
         detail: item.kindName || '尾翼', effect: shopItemEffectSummary(item), current: key === current,
       });
     }
@@ -1228,7 +1239,7 @@ function shopBaseDrawerFiltered() {
     return norm([
       row.name, row.key, item.n || '', item.kindName || '', item.kind || '',
       item.trait || '', item.legendText || '', row.detail || '', row.effect || '',
-      shopBaseStatsText(item), (row.badges || []).join(' '),
+      shopBaseStatsText(item), (row.badges || []).join(' '), shopBaseDrawerCrestNames(row).join(' '),
     ].join('|')).includes(query);
   });
 }
@@ -1240,6 +1251,7 @@ function shopBaseDrawerCountText(rows) {
 }
 function shopBaseDrawerRowHtml(row) {
   const badges = (row.badges || []).join(' / ');
+  const crests = shopBaseDrawerCrestNames(row);
   const idText = row.key === '' ? '' : (shopBaseDrawer && shopBaseDrawer.mode === 'createClone' ? '#' + row.key : row.key);
   const stats = shopBaseStatsText(row.item);
   return '<button type="button" class="bdDrawerItem' + (row.current ? ' on' : '') + '"' +
@@ -1250,6 +1262,7 @@ function shopBaseDrawerRowHtml(row) {
     '<small>' + esc([badges, row.detail].filter(Boolean).join(' · ')) + '</small>' +
     (stats ? '<small>基础属性：' + esc(stats) + '</small>' : '') +
     (row.effect ? '<small>' + esc(row.effect) + '</small>' : '') +
+    (crests.length ? '<small class="bdDrawerCrests">关联纹章：' + esc(crests.join('、')) + '</small>' : '') +
     '</button>';
 }
 function shopBaseDrawerListHtml() {
@@ -1369,7 +1382,7 @@ function shopOptionCrestRows(includeEmpty) {
 function shopOptionEnhanceRows(gear) {
   const cap = shopPerfectEnhanceCap(gear);
   const cur = Number(gear.enhance) || 0;
-  const maxStep = Math.min(cap, 30);
+  const maxStep = Math.max(0, Math.floor(cap));
   const rows = [];
   for (let i = 0; i <= maxStep; i++) rows.push({value: String(i), label: '+' + i, note: i === cap ? '上限' : ''});
   if (cur > maxStep) rows.push({value: String(cur), label: '+' + cur, note: '当前'});
@@ -1425,6 +1438,28 @@ function shopOptionDrawerOpen(kind, gi, ri) {
     current = kind === 'buildRuneCrestFilter' ? (shopBuildRunePickerCrest || '') : (shopBuildBasePickerCrest || '');
     title = '按纹章筛选符文';
     hint = '只筛选当前符文列表，不会修改已选中的符文。选「全部纹章」恢复。';
+  } else if (kind === 'perfectSet') {
+    const state = shopPerfectEnsureState();
+    const gear = state && state.gear[gi];
+    if (!gear) return;
+    const item = shopPerfectItem(gear.base);
+    const slot = item ? item.slot : "";
+    current = gear.set || '';
+    options = shopSetDrawerRows(slot, {current, noneLabel: '无', noneNote: '不设置阵营套装'});
+    title = '选择阵营套装';
+    hint = '只显示可用于当前部位的套装；每行列出 2 / 3 / 4 件效果。选「无」清除套装。';
+  } else if (kind === 'createSet') {
+    const s = shopEnsureCreate();
+    if (!s) return;
+    current = s.set || '';
+    options = shopSetDrawerRows(s.slot, {current, noneLabel: '无', noneNote: '不设置阵营套装'});
+    title = '选择阵营套装';
+    hint = '只显示可用于当前部位的套装；每行列出 2 / 3 / 4 件效果。选「无」清除套装。';
+  } else if (kind === 'buildSetTarget') {
+    current = shopBuildSetTarget || '';
+    options = shopSetDrawerRows('', {current, noneLabel: '不指定（保留当前套装）', noneNote: '保留当前各件 set'});
+    title = '选择目标阵营套装';
+    hint = '选择后会按目标件数把该套装分配给头/甲/靴与尾翼；每行列出 2 / 3 / 4 件效果。';
   } else return;
   shopOptionDrawer = {kind, gi, ri, title, hint, options, current, query: ''};
   shopRender();
@@ -1441,17 +1476,21 @@ function shopOptionDrawerFiltered() {
   if (!d) return [];
   const q = norm(d.query || '');
   if (!q) return d.options;
-  return d.options.filter(row => norm([row.label, row.value, row.note || ''].join('|')).includes(q));
+  return d.options.filter(row => norm([row.label, row.value, row.note || ''].concat(row.effects || []).join('|')).includes(q));
 }
 function shopOptionDrawerListHtml() {
   const d = shopOptionDrawer;
   if (!d) return '';
   const rows = shopOptionDrawerFiltered();
   if (!rows.length) return '<p class="hint">没有匹配的选项。</p>';
-  return rows.map(row => '<button type="button" class="bdDrawerItem' + (String(row.value) === String(d.current) ? ' on' : '') + '"' +
-    ' onclick="shopOptionDrawerPick(\'' + shopAttr(String(row.value)) + '\')">' +
-    '<span class="bdDrawerTitle"><b>' + esc(row.label) + '</b><i>' + esc(row.value === '' ? '无' : (row.note || row.value)) + '</i></span>' +
-    '</button>').join('');
+  return rows.map(row => {
+    const effects = Array.isArray(row.effects) ? row.effects.filter(Boolean) : [];
+    return '<button type="button" class="bdDrawerItem' + (String(row.value) === String(d.current) ? ' on' : '') + '"' +
+      ' onclick="shopOptionDrawerPick(\'' + shopAttr(String(row.value)) + '\')">' +
+      '<span class="bdDrawerTitle"><b>' + esc(row.label) + '</b><i>' + esc(row.value === '' ? (row.note || '无') : (row.note || row.value)) + '</i></span>' +
+      (effects.length ? '<small class="bdDrawerEffects">' + effects.map(line => esc(line)).join('<br>') + '</small>' : '') +
+      '</button>';
+  }).join('');
 }
 function shopOptionDrawerCountText(rows) {
   if (!shopOptionDrawer) return '';
@@ -1496,6 +1535,9 @@ function shopOptionDrawerPick(value) {
   else if (kind === 'perfectCrest10') shopPerfectSetCrest10(d.gi, v);
   else if (kind === 'perfectRuneCrest') shopPerfectSetRune(d.gi, d.ri, 'crest', v);
   else if (kind === 'perfectRuneEffectCrest') shopPerfectSetRune(d.gi, d.ri, 'effect_crest', v);
+  else if (kind === 'perfectSet') shopPerfectSetGearSet(d.gi, v);
+  else if (kind === 'createSet') shopCreateChange('set', v);
+  else if (kind === 'buildSetTarget') shopBuildSetSetTarget(v);
   else if (kind === 'buildRuneCrestFilter') { shopBuildRunePickerCrestChange(v); shopRender(); }
   else if (kind === 'buildBaseRuneCrestFilter') { shopBuildBaseRunePickerCrestChange(v); shopRender(); }
   shopRender();
@@ -1653,7 +1695,7 @@ function shopCreateChange(key, value) {
   if (key === 'enhance') {
     const cap = shopEnhanceCapFor(shopCreate.grade, shopCreate.base);
     shopCreate.enhance = Math.max(0, Math.min(cap, Math.round(shopNum(value, shopCreate.enhance))));
-    if (shopCreate.enhance !== shopCrest10MinEnhance()) shopCreate.crest10 = '';
+    if (shopCreate.enhance < shopCrest10MinEnhance()) shopCreate.crest10 = '';
     if (shopCreate.enhance < shopApexMinEnhance()) shopCreate.apex = '';
     shopCreatePreview = null;
     shopRender();
@@ -1663,7 +1705,7 @@ function shopCreateChange(key, value) {
     shopCreate.grade = Math.max(0, Math.min(shopMaxGrade(), Math.round(shopNum(value, shopCreate.grade))));
     const cap = shopEnhanceCapFor(shopCreate.grade, shopCreate.base);
     if (shopCreate.enhance > cap) shopCreate.enhance = cap;
-    if (shopCreate.enhance !== shopCrest10MinEnhance()) shopCreate.crest10 = '';
+    if (shopCreate.enhance < shopCrest10MinEnhance()) shopCreate.crest10 = '';
     if (shopCreate.enhance < shopApexMinEnhance()) shopCreate.apex = '';
     shopCreatePreview = null;
     shopRender();
@@ -1897,7 +1939,7 @@ function shopRenderCreate() {
   const maxEnhance = shopEnhanceCapFor(s.grade, s.base);
   if (s.enhance > maxEnhance) s.enhance = maxEnhance;
   if (s.enhance < 0) s.enhance = 0;
-  if (s.enhance !== shopCrest10MinEnhance()) s.crest10 = '';
+  if (s.enhance < shopCrest10MinEnhance()) s.crest10 = '';
   if (s.enhance < shopApexMinEnhance()) s.apex = '';
   shopNormalizeCreateSockets(s);
   if (s.crest10 && !shopCatalog.crests[s.crest10]) s.crest10 = '';
@@ -1974,7 +2016,7 @@ function shopRenderCreate() {
       '</div></div>';
   }
   const showApex = s.enhance >= shopApexMinEnhance();
-  const showCrest10 = s.enhance === shopCrest10MinEnhance() && !!s.apex;
+  const showCrest10 = s.enhance >= shopCrest10MinEnhance() && !!s.apex;
   const lineSection = counts.lines
     ? '<h2>词条</h2>' + lineRows +
       '<div class="hint">roll 范围 ' + esc(rollMin) + '-' + esc(rollMax) + '；数值会随品质成长。相同词条可重复；游戏里唯一的互斥词条是 sp_element（只能用于武器且最多一条），其他词条没有互斥。</div>' +
@@ -1993,8 +2035,6 @@ function shopRenderCreate() {
     '<option value="' + i + '"' + (s.holes === i ? ' selected' : '') + '>' + i + '</option>').join('');
   const brokenOptions = Array.from({length: maxPlaces + 1}, (_, i) =>
     '<option value="' + i + '"' + (s.broken === i ? ' selected' : '') + '>' + i + '</option>').join('');
-  const setOptions = '<option value="">无</option>' + Object.values(shopCatalog.sets || {}).filter(info => !(info.slots || []).length || info.slots.includes(s.slot)).map(info =>
-    '<option value="' + shopAttr(info.id) + '"' + (s.set === info.id ? ' selected' : '') + '>' + esc(info.n) + '</option>').join('');
   const slotChoices = shopSlotIds().slice();
   if (shopCatalog.wings && Object.keys(shopCatalog.wings).length && !slotChoices.includes('wings')) slotChoices.push('wings');
   const gradeChoices = isWings ? [shopCatalog.spire.grades[3]].filter(Boolean) : shopCatalog.spire.grades;
@@ -2019,11 +2059,12 @@ function shopRenderCreate() {
     '<div class="formRow"><label>强化 +</label><input type="number" min="0" max="' + maxEnhance + '" step="1" value="' + s.enhance + '" onchange="shopCreateChange(\'enhance\',this.value)"></div>' +
     '<div class="formRow"><label>已开孔位</label><select onchange="shopCreateChange(\'holes\',this.value)">' + holeOptions + '</select></div>' +
     '<div class="formRow"><label>破损孔位</label><select onchange="shopCreateChange(\'broken\',this.value)">' + brokenOptions + '</select></div>' +
-    (Object.keys(shopCatalog.sets || {}).length ? '<div class="formRow"><label>阵营套装</label><select onchange="shopCreateChange(\'set\',this.value)">' + setOptions + '</select></div>' : '') +
+    (Object.keys(shopCatalog.sets || {}).length ? '<div class="formRow"><label>阵营套装</label><div class="shopBaseField"><button type="button" class="perfectRunePick" onclick="shopOptionDrawerOpen(\'createSet\')">' +
+      esc(s.set ? shopBuildSetName(s.set) : '无') + '<span class="hint">' + esc(s.set || '未设置') + ' · 查看套装效果…</span></button></div></div>' : '') +
     '<div class="formRow"><label>外观</label><select onchange="shopCreateChange(\'look\',this.value)">' + lookOptions + '</select></div>' +
     (isWings
       ? '<div class="hint">尾翼固定为史诗品质 +0，无词条、无符文孔、无强化、无 apex / 纹章十，也不能参与 4 槽配装；游戏读档只保留底材、uid、seed 与阵营套装。部分尾翼套装在游戏内打造时漏写 set，这里可以手动补上。</div>'
-      : '<div class="hint">当前品质强化上限 +' + maxEnhance + '（1.2.0 按品质为 +10/+10/+15/+20/+30，神器无上限）；+' + maxLines + ' 时 ' + maxLines + ' 条词条。符文孔上限 ' + maxPlaces + '（可开 ' + openPlaces + '，已开 ' + s.holes + '，破损 ' + s.broken + '）；强化不再赠送符文孔。+' + shopApexMinEnhance() + ' 起可选 apex；+' + shopCrest10MinEnhance() + ' 可用纹章十。当前需要 ' + counts.lines + ' 条词条。阵营套装适用于头盔/护甲/靴子（尾翼需尾翼底材）。</div>') +
+      : '<div class="hint">当前品质强化上限 +' + maxEnhance + '（1.2.0 按品质为 +10/+10/+15/+20/+30，神器无上限）；+' + maxLines + ' 时 ' + maxLines + ' 条词条。符文孔上限 ' + maxPlaces + '（可开 ' + openPlaces + '，已开 ' + s.holes + '，破损 ' + s.broken + '）；强化不再赠送符文孔。+' + shopApexMinEnhance() + ' 起可选 apex；+' + shopCrest10MinEnhance() + ' 起可用纹章十（+10 以上继续强化保留）。当前需要 ' + counts.lines + ' 条词条。阵营套装适用于头盔/护甲/靴子（尾翼需尾翼底材）。</div>') +
     lineSection + socketSection +
     '<h2>特殊</h2>' +
     (showApex ? '<div class="formRow" id="shopCreateApexRow"><label>Apex</label><select onchange="shopCreateChange(\'apex\',this.value)">' + apexOptions + '</select></div>' : '') +
@@ -2102,7 +2143,7 @@ function shopCreatePreviewBuild() {
   }
   if (item.apex && item.enhance < shopApexMinEnhance()) { shopSetNotice('apex 至少需要 +' + shopApexMinEnhance() + ' 强化。'); return; }
   if (item.crest10 && !item.apex) { shopSetNotice('纹章十需要同时设置 apex（1.2.0 读档只保留带 apex 的纹章十）。'); return; }
-  if (item.crest10 && item.enhance !== shopCrest10MinEnhance()) { shopSetNotice('纹章十需要 +' + shopCrest10MinEnhance() + ' 强化。'); return; }
+  if (item.crest10 && item.enhance < shopCrest10MinEnhance()) { shopSetNotice('纹章十至少需要 +' + shopCrest10MinEnhance() + ' 强化。'); return; }
   const maxPlaces = shopGearMaxPlacesFor(item.base);
   if ((item.holes || 0) > Math.max(0, maxPlaces - (item.broken || 0))) { shopSetNotice('已开孔位与破损孔位不能超过可开孔上限 ' + maxPlaces + '。'); return; }
   if (item.look && (shopLook(item.look) || {}).host !== item.base) { shopSetNotice('外观与底材不匹配。'); return; }
@@ -2622,6 +2663,42 @@ function shopBuildSetTierText(def, tier) {
   }
   return '';
 }
+/* Set choices for the shared option drawer. Each row carries its full 2/3/4
+ * piece effect text so players can compare sets before picking. */
+function shopSetDrawerRows(slot, opts) {
+  const options = opts || {};
+  const defs = shopBuildSetDefs();
+  const rows = [];
+  if (options.includeNone !== false) {
+    rows.push({
+      value: '', label: options.noneLabel || '无',
+      note: options.noneNote || '不设置阵营套装',
+      effects: options.noneEffects || []
+    });
+  }
+  for (const id of Object.keys(defs)) {
+    const def = defs[id] || {};
+    const allowed = Array.isArray(def.slots) ? def.slots : [];
+    if (slot && allowed.length && !allowed.includes(slot)) continue;
+    const tiers = shopBuildSetTierList(def);
+    rows.push({
+      value: id, label: def.n || id, note: id,
+      effects: tiers.map(t => t + ' 件 · ' + shopBuildSetTierText(def, t))
+    });
+  }
+  if (options.current && !rows.some(row => row.value === options.current)) {
+    const def = defs[options.current];
+    if (def) {
+      const tiers = shopBuildSetTierList(def);
+      rows.push({
+        value: options.current, label: (def.n || options.current) + '（当前）',
+        note: options.current + ' · 当前装备不匹配部位',
+        effects: tiers.map(t => t + ' 件 · ' + shopBuildSetTierText(def, t))
+      });
+    }
+  }
+  return rows;
+}
 function shopBuildSetCounts(gearList) {
   const defs = shopBuildSetDefs();
   const counts = {};
@@ -2752,9 +2829,10 @@ function shopBuildCurrentSpec() {
   const buildGear = gears.map(g => {
     // 1.2.0: use the base's printed cap for the legendary target (30 for
     // normal gear, 30 as a practical target for artifacts instead of the 999
-    // sentinel).  A crest10 must stay at +10 per the game's crest rule.
+    // sentinel).  A crest10 is unlocked at +10 but stays valid if the same
+    // piece is enhanced further; the target remains the normal +30 cap.
     const cap = shopEnhanceCapFor(grade, g.base);
-    const enhance = g.crest10 ? Math.min(cap, shopCrest10MinEnhance()) : Math.min(cap, 30);
+    const enhance = Math.min(cap, 30);
     // Per-piece socket count: artifact weapons keep all 5 sockets, plain
     // gear 3, wings 0.  Existing runes fill the sockets in order; missing
     // sockets become 0 (empty) so holes still match the base's maximum.
@@ -3068,10 +3146,9 @@ function shopBuildTargetPlan() {
     return Object.assign({}, g, {
       apex,
       crest10: useCrest,
-      // A crest10 is only valid at exactly +10.  The base target may be +30
-      // for 1.2.0 gear, so lower only the gear that actually receives a
-      // crest10 (its six lines stay valid at +10).
-      enhance: useCrest ? Math.min(g.enhance, shopCrest10MinEnhance()) : g.enhance,
+      // A crest10 is valid at +10 and above; keep the normal +30 target
+      // (raising to at least the unlock minimum if the base target is lower).
+      enhance: useCrest ? Math.max(g.enhance, shopCrest10MinEnhance()) : g.enhance,
       sockets: Array.from({length: socketMax}, (_, j) => ({new: row.offset + j}))
     });
   });
@@ -3897,8 +3974,8 @@ function shopBuildSetTargetCardHtml() {
   let html = '<div class="shopCard" id="shopBuildSetTargetCard"><div class="hint">目标套装（可选，自动按件数分配 set）' +
     ' <button type="button" class="tipInfo" aria-label="目标套装说明" data-tip-title="目标套装自动分配" data-tip="' +
     shopAttr('选择套装与件数后，规划器会把当前尾翼也设为该套装（只改 set，不换底材），再从头/甲/靴里把需要的件数改成该套；未选中的部位保留原套装，若原本同套会清掉，避免超过目标件数。\n4 件必须有一件该套尾翼；没有尾翼时最高 3 件。\n如果下面「尾翼」选择新建，则生成一件该套装的史诗 +0 / 0 孔新尾翼并替换第 5 槽。\n不选套装时保持当前各件的 set 不变。') + '">?</button></div>' +
-    '<div class="formRow"><label>目标套装</label><select onchange="shopBuildSetSetTarget(this.value)"><option value="">不指定（保留当前套装）</option>' +
-    ids.map(id => '<option value="' + shopAttr(id) + '"' + (shopBuildSetTarget === id ? ' selected' : '') + '>' + esc(setDefs[id].n || id) + '</option>').join('') + '</select></div>' +
+    '<div class="formRow"><label>目标套装</label><div class="shopBaseField"><button type="button" class="perfectRunePick" onclick="shopOptionDrawerOpen(\'buildSetTarget\')">' +
+    esc(target ? target.name : '不指定（保留当前套装）') + '<span class="hint">' + esc(target ? shopBuildSetTarget : '保留当前 set') + ' · 查看套装效果…</span></button></div></div>' +
     '<div class="formRow"><label>目标件数</label><select onchange="shopBuildSetSetTier(this.value)"' + (target ? '' : ' disabled') + '>' +
     tiers.map(t => '<option value="' + t + '"' + (Number(shopBuildSetTier) === t ? ' selected' : '') + '>' + t + ' 件</option>').join('') + '</select></div>' +
     '<div class="formRow"><label>尾翼</label><div class="shopBaseField"><button type="button" id="shopBuildWingBtn" class="perfectRunePick" onclick="shopBaseDrawerOpen(\'buildWing\')">' +
@@ -3917,6 +3994,11 @@ function shopBuildSetTargetCardHtml() {
     }
   } else {
     html += '<div class="hint">不指定目标套装时保持当前装备的 set 不变；选「新建尾翼」时新尾翼的 set 为空。</div>';
+  }
+  if (target) {
+    const def = setDefs[target.id] || {};
+    const effects = shopBuildSetTierList(def).map(t => t + ' 件 · ' + shopBuildSetTierText(def, t));
+    if (effects.length) html += '<div class="hint">「' + esc(target.name) + '」套装效果：' + esc(effects.join('；')) + '</div>';
   }
   return html + '</div>';
 }

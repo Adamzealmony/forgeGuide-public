@@ -10,8 +10,8 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>CFBundleExecutable</key><string>ForgeGuide</string>
 <key>CFBundleName</key><string>锻炉手册</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>1.11.2</string>
-<key>CFBundleShortVersionString</key><string>1.11.2</string>
+<key>CFBundleVersion</key><string>1.11.3</string>
+<key>CFBundleShortVersionString</key><string>1.11.3</string>
 <key>LSUIElement</key><true/>
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>

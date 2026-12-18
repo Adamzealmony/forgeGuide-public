@@ -237,7 +237,7 @@ body.shopOpen{overflow:hidden}
 .perfectRuneHead{display:flex;align-items:flex-start;justify-content:space-between;gap:6px;margin-bottom:4px}
 .perfectRuneHead span{font-size:12px;color:var(--dim)}
 .perfectRuneHead b{color:#f6f3ec}
-.perfectRuneFields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.perfectRuneFields{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
 .perfectRuneFields .perfectField{margin:0}
 .perfectPlan{margin:10px 0 2px;border:1px solid var(--rule);border-radius:8px;padding:8px 10px;background:#0b1117}
 .perfectLineRow.inactive,.perfectRuneBlock.inactive{opacity:.55}
@@ -256,9 +256,12 @@ body.shopOpen{overflow:hidden}
 #shopPerfectPlanTextArea{width:100%;min-height:160px;max-height:360px;margin-top:8px;resize:vertical;font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;background:#0d1318;color:#d8e2e8;border:1px solid #25303a;border-radius:7px;padding:8px;white-space:pre;overflow:auto}
 @media(max-width:760px){.perfectLineRow{grid-template-columns:minmax(0,1fr) 64px 80px}.perfectLineRow .perfectLineText{grid-column:1/-1}.perfectRuneFields{grid-template-columns:1fr}.perfectToolbar select{min-width:150px;width:100%}}
 /* Searchable rune picker (keeps the main page free of hundreds of <option>s). */
-.perfectRunePick{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;height:32px;padding:4px 7px;font-size:12px;text-align:left;border:1px solid #364551;border-radius:7px;background:#1c2731;color:#f6f3ec}
+.perfectRunePick{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;min-height:32px;height:auto;padding:5px 8px;font-size:12px;line-height:1.35;text-align:left;border:1px solid #364551;border-radius:7px;background:#1c2731;color:#f6f3ec}
 .perfectRunePick:hover{background:#2a3642}
-.perfectRunePick .hint{font-size:11px;color:var(--dim)}
+.perfectRunePick .hint{font-size:11px;line-height:1.35;color:var(--dim);margin:0}
+.perfectRunePickStacked{flex-direction:column;align-items:flex-start;justify-content:center;gap:2px}
+.perfectRunePickStacked .perfectRunePickValue{max-width:100%;font-weight:600;overflow-wrap:anywhere}
+.perfectRunePickStacked .hint{max-width:100%;overflow-wrap:anywhere}
 .perfectPickerBackdrop{position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.45)}
 .perfectPicker{position:fixed;top:0;right:0;bottom:0;display:flex;flex-direction:column;width:min(520px,94vw);height:100vh;height:100dvh;overflow:hidden;background:#0e151b;border-left:1px solid var(--rule);border-radius:14px 0 0 14px;box-shadow:-18px 0 50px rgba(0,0,0,.55);animation:perfectDrawerIn .16s ease-out}
 @keyframes perfectDrawerIn{from{transform:translateX(100%)}to{transform:translateX(0)}}
@@ -331,6 +334,8 @@ body.shopOpen{overflow:hidden}
 .bdDrawerItem:hover{background:#1c2833;border-color:#3d4a55}
 .bdDrawerItem.on{border-color:#6b5736;background:#382e22;color:var(--accent)}
 .bdDrawerItem small{font-size:11px;color:var(--dim);white-space:normal;overflow-wrap:anywhere}
+.bdDrawerItem small.bdDrawerEffects{display:block;margin-top:2px;color:#d3c4a2;line-height:1.55}
+.bdDrawerItem small.bdDrawerCrests{display:block;margin-top:2px;color:#d9c691;font-weight:600}
 .bdDrawerItem .bdDrawerTitle{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
 .bdDrawerItem .bdDrawerTitle b{font-size:12px}
 .bdDrawerItem .bdDrawerTitle i{font-style:normal;font-size:11px;color:var(--dim)}
@@ -369,7 +374,8 @@ const data=[[],[],[],[],[]],labels=['符文','传说装备','武器解锁','组�
 let tab=0,only=false,level=0,active,rows=[],favorites=new Set(),trail=[]
 try{favorites=new Set(JSON.parse(localStorage.forgeFavorites||'[]'))}catch{}
 const norm=x=>x.toLowerCase().replace(/[ _-]/g,''),uid=o=>o.tab+':'+o.k
-data.forEach((group,i)=>group.forEach(o=>{o.tab=i;o.idx=norm([o.n,o.k,o.vol,o.g,o.d,o.c,o.extra,o.type,o.trait,o.statsText,o.legendText,...(o.a||[]),...(o.crests||[])].join('|'))}))
+const crestName=id=>((data[4]||[]).find(c=>c.k===id)||{}).n||id
+data.forEach((group,i)=>group.forEach(o=>{o.tab=i;o.idx=norm([o.n,o.k,o.vol,o.g,o.d,o.c,o.extra,o.type,o.trait,o.statsText,o.legendText,...(o.a||[]),...(o.crests||[]),...(o.crests||[]).map(crestName)].join('|'))}))
 const crest=el('crest')
 function fgImeComposing(e){return !!(e&&(e.isComposing||e.keyCode===229))}
 let source='2026-12-14 存档快照'
@@ -428,7 +434,7 @@ function show(){
  }else if(tab===5){
  html+=sec('基础属性',esc(o.statsText||'—'))+sec('特性',esc(o.trait||'—'))+sec('说明',esc(o.legendText||'—'))+sec('图鉴与获取',esc(o.c))
  }else if(tab===6){
- html+=sec('基础属性',esc(o.statsText||'—'))+sec('特性',esc(o.trait||'—'))+sec('尾翼效果',esc(o.legendText||'—'))+sec('关联纹章',esc((o.crests||[]).join('、')||'—'))+sec('图鉴与获取',esc(o.c))
+ html+=sec('基础属性',esc(o.statsText||'—'))+sec('特性',esc(o.trait||'—'))+sec('尾翼效果',esc(o.legendText||'—'))+sec('关联纹章',esc((o.crests||[]).map(crestName).join('、')||'—'))+sec('图鉴与获取',esc(o.c))
  }else if(tab===7){
  if(o.section==='rune'){html+=sec('符文效果',(o.effects||[]).map(x=>'<p><mark>'+esc(x.gradeName)+'</mark> '+esc(x.text)+'</p>').join('')||'—')+sec('图鉴与获取',esc(o.c))}
  else{if(o.statsText&&o.statsText!=='—')html+=sec('基础属性',esc(o.statsText));if(Array.isArray(o.gradeStats)&&o.gradeStats.length)html+='<h2>各阶位基础属性</h2><ul class="bdTierList">'+o.gradeStats.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>';html+=sec('招式：'+esc(o.moveName||'—'),esc(o.moveDesc||'—'))+sec('图鉴与获取',esc(o.c))}
@@ -448,7 +454,7 @@ function show(){
  if(o.statsText&&o.statsText!=='—')html+=sec('属性 / 数值',esc(o.statsText));
  if(o.trait)html+=sec('特性',esc(o.trait));
  if(o.legendText)html+=sec('说明',esc(o.legendText));
- if(o.crests&&o.crests.length)html+=sec('关联纹章',esc(o.crests.join('、')));
+ if(o.crests&&o.crests.length)html+=sec('关联纹章',esc(o.crests.map(crestName).join('、')));
  if(o.effects&&o.effects.length)html+=sec('效果',o.effects.map(x=>typeof x==='string'?'<p>'+esc(x)+'</p>':'<p><mark>'+esc(x.gradeName||'')+'</mark> '+esc(x.text||'')+'</p>').join(''));
  if(o.tiers&&Object.keys(o.tiers).length)html+='<h2>分档效果</h2>'+Object.entries(o.tiers).map(([k,v])=>'<h2>'+esc(k)+' 件</h2><p>'+esc((v&&v.text)||'')+'</p>').join('');
  html+=sec('图鉴与获取',esc(o.c));

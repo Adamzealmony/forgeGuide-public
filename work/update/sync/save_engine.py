@@ -1049,9 +1049,12 @@ def validate_gear_spec(spec, catalog, runes_by_uid, new_rune_count, old_value_na
         if crest10 not in catalog["crests"]:
             raise ValueError("%s 的 crest10 不存在: %s" % (old_value_name, crest10))
         crest_min = int(catalog["spire"].get("crest10MinEnhance", catalog["spire"]["maxEnhance"]))
-        if enhance != crest_min:
+        # crest10 is unlocked at +10 and, like the game's upgrade flow, stays
+        # valid when the same piece is later enhanced above +10.  Only dropping
+        # below the unlock threshold removes it.
+        if enhance < crest_min:
             raise ValueError(
-                "%s 的 crest10 需要 +%d 强化" % (old_value_name, crest_min)
+                "%s 的 crest10 至少需要 +%d 强化" % (old_value_name, crest_min)
             )
 
     set_id = str(spec.get("set") or "")

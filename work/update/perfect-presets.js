@@ -214,6 +214,32 @@ function shopPerfectPresetList() {
         ]),
       ],
     },
+    {
+      id: "terminal_hour",
+      name: "终焉之刻",
+      tag: "虚蚀 · 核爆 · 高塔",
+      desc: "8×虚空之触 + 6×增幅终焉之刻；每次叠满 15 层即引爆。换影匕首有 5 孔，6 枚增幅终焉之刻全在武器/护甲放大槽：每枚 45% 最大生命，合计 270%/次；8 枚虚空之触每命中 +8 层 → 2 命中一次核爆。头/靴迅捷 Apex 提供 70% 攻速，12 条 sp_speed 到 HasteTempo 攻速上限 5×5=25 命中/秒（HasteChain 折算；comboHits 只是 UI 元数据，不是实战段数）。14 枚符文全是虚空/侵蚀分支；迅捷 6 → 鼓点、枯萎 6 → 瘟疫提供额外交互；剩 9 条生命 + 3 条生命% 撑高塔生存。",
+      recommended: [
+        {id: "assassin", reason: "本命短刀伤害 +10%（作用于终焉核爆），闪避 +1；蒙面刺客是换影匕首首选。"},
+        {id: "bladegirl", reason: "暴击率 +6%、血契 +1；只提高武器直伤，不提高最大生命核爆。"},
+        {id: "fandancer", reason: "自带迅捷 +1（本配装已 6 件，会溢出）与冲刺冷却 -20%；不提供本命加成。"},
+      ],
+      gear: [
+        G("umbral_dagger", ["sp_speed", "sp_speed", "sp_life", "sp_life", "sp_life", "sp_life_pct"], "apex_amplify", "wither", [
+          R("corrode_touch", "swift", "level_up"), R("corrode_touch", "wither", "level_up"), R("corrode_end", "swift", "level_up"), R("corrode_end", "assassin", "level_up"), R("corrode_end", "wither", "level_up"),
+        ]),
+        Object.assign(G("kettle_helm", ["sp_speed", "sp_speed", "sp_speed", "sp_life", "sp_life", "sp_life_pct"], "apex_swift", "brutal", [
+          R("corrode_touch", "swift", "level_up"), R("corrode_touch", "wither", "level_up"), R("corrode_touch", "ward", "level_up"),
+        ]), {set: "bloodmoon"}),
+        Object.assign(G("mirror_cuirass", ["sp_speed", "sp_speed", "sp_speed", "sp_life", "sp_life", "sp_life_pct"], "apex_amplify", "gravity", [
+          R("corrode_end", "swift", "level_up"), R("corrode_end", "wither", "level_up"), R("corrode_end", "brutal", "level_up"),
+        ]), {set: "bloodmoon"}),
+        Object.assign(G("plate_greaves", ["sp_speed", "sp_speed", "sp_speed", "sp_speed", "sp_life", "sp_life"], "apex_swift", "ward", [
+          R("corrode_touch", "swift", "level_up"), R("corrode_touch", "gravity", "level_up"), R("corrode_touch", "wither", "level_up"),
+        ]), {set: "bloodmoon"}),
+        {base: "bloodmoon_wings", grade: 3, enhance: 0, apex: "", crest10: "", set: "bloodmoon", look: "", custom: "", lines: [], runes: []},
+      ],
+    },
   ];
 
   // Affix optimizer output: legal duplicates, sp_element preserved, weapon
@@ -268,6 +294,12 @@ function shopPerfectPresetList() {
       ["sp_keen", "sp_close", "sp_close", "sp_speed", "sp_finisher", "sp_speed"],
       ["sp_keen", "sp_finisher", "sp_close", "sp_speed", "sp_finisher", "sp_guard"],
     ],
+    "terminal_hour": [
+      ["sp_speed", "sp_speed", "sp_life", "sp_life", "sp_life", "sp_life_pct"],
+      ["sp_speed", "sp_speed", "sp_speed", "sp_life", "sp_life", "sp_life_pct"],
+      ["sp_speed", "sp_speed", "sp_speed", "sp_life", "sp_life", "sp_life_pct"],
+      ["sp_speed", "sp_speed", "sp_speed", "sp_speed", "sp_life", "sp_life"],
+    ],
   };
   const presetOptimizeGoals = {
     "ice_execution": "dps",
@@ -278,6 +310,7 @@ function shopPerfectPresetList() {
     "contraption_turret": "dps",
     "iron_blood": "ehp",
     "extreme_engine": "dps",
+    "terminal_hour": "dps",
   };
 
   for (const preset of presets) {

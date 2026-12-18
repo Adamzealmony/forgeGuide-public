@@ -245,6 +245,9 @@ function shopBdStatusComparisonHtml(before, after) {
 
 /* ---------- slot overview ---------- */
 
+function shopBdItemCrestNames(item) {
+  return (item && Array.isArray(item.crests) ? item.crests : []).map(shopCrestName).filter(Boolean);
+}
 function shopBdSlotCardHtml(slot, gear, changed) {
   const cls = 'bdSlotCard' + (changed ? ' changed' : '') + (gear ? '' : ' empty');
   let html = '<div class="' + cls + '"><div class="bdSlotHead"><strong>' + esc(shopSlotName(slot)) +
@@ -258,6 +261,7 @@ function shopBdSlotCardHtml(slot, gear, changed) {
   const effectText = shopItemEffectSummary(item);
   const baseBadge = shopBaseSpecialBadgeText(item);
   const baseStats = shopBaseStatsText(item);
+  const crestNames = shopBdItemCrestNames(item);
   const extra = shopBdGearExtraText(gear);
   const setInfo = gear.set && shopCatalog.sets ? shopCatalog.sets[gear.set] : null;
   const maxPlaces = shopGearMaxPlacesFor(gear.base);
@@ -275,6 +279,7 @@ function shopBdSlotCardHtml(slot, gear, changed) {
     ' · ' + esc(shopGradeName(gear.grade)) + ' · 强化 +' + esc(gear.enhance) + '</div>' +
     (baseStats ? '<div class="hint">基础属性：' + esc(baseStats) + '</div>' : '') +
     (effectText ? '<div class="bdMeta">' + esc(effectText) + '</div>' : '') +
+    (crestNames.length ? '<div class="hint">关联纹章：' + esc(crestNames.join('、')) + '</div>' : '') +
     (extra ? '<div class="bdMeta">' + esc(extra) + '</div>' : '') +
     '<div class="bdMeta">' + esc(bits.join(' · ')) + '</div>';
   const socketHtml = (gear.sockets || []).map((uid, i) => {
@@ -718,6 +723,7 @@ function shopBdPickCardHtml(gear) {
   const effectText = shopItemEffectSummary(item);
   const baseBadge = shopBaseSpecialBadgeText(item);
   const baseStats = shopBaseStatsText(item);
+  const crestNames = shopBdItemCrestNames(item);
   const currentUid = (shopSave.spire.loadout || {})[shopBdPick.slot];
   const pending = shopBdPick.pending;
   const on = pending === gear.uid;
@@ -736,6 +742,7 @@ function shopBdPickCardHtml(gear) {
     '<small>' + esc([baseBadge, item.n || gear.base, bits.join(' · ')].filter(Boolean).join(' · ')) + '</small>' +
     (baseStats ? '<small>基础属性：' + esc(baseStats) + '</small>' : '') +
     (item.legendText ? '<small>' + esc(shopItemSpecialEffectText(item)) + '</small>' : '') +
+    (crestNames.length ? '<small class="bdDrawerCrests">关联纹章：' + esc(crestNames.join('、')) + '</small>' : '') +
     (sockets.length ? '<small>符文：' + esc(sockets.join('、')) + '</small>' : '') +
     '</button>';
 }

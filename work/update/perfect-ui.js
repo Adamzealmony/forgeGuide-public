@@ -107,7 +107,7 @@ function shopPerfectSanitize(state) {
     if (gear.set && (!item || !shopPerfectSetAllowed(gear.set, item.slot))) gear.set = "";
     const apexMin = shopPerfectNum(shopPerfectSpire().apexMinEnhance, 10);
     if (gear.apex && gear.enhance < apexMin) gear.apex = "";
-    if (gear.crest10 && (gear.enhance !== shopPerfectCrest10Enhance() || !gear.apex)) gear.crest10 = "";
+    if (gear.crest10 && (gear.enhance < shopPerfectCrest10Enhance() || !gear.apex)) gear.crest10 = "";
     if (shopPerfectIsArtifact(gear)) shopPerfectEnsureRuneSlots(gear);
     if (item && item.slot === "wings") {
       gear.grade = 3;
@@ -532,8 +532,8 @@ function shopPerfectSetCrest10(gi, id) {
   if (!state || !state.gear[gi]) return;
   if (id && !(shopPerfectCatalog().crests || {})[id]) return;
   if (id) {
-    if (shopPerfectNum(state.gear[gi].enhance, 0) !== shopPerfectCrest10Enhance()) {
-      shopSetNotice("纹章十需要恰好 +" + shopPerfectCrest10Enhance() + " 强化；请先把强化调到 +" + shopPerfectCrest10Enhance() + "。");
+    if (shopPerfectNum(state.gear[gi].enhance, 0) < shopPerfectCrest10Enhance()) {
+      shopSetNotice("纹章十至少需要 +" + shopPerfectCrest10Enhance() + " 强化；请先把强化调到 +" + shopPerfectCrest10Enhance() + " 以上。");
       return;
     }
     if (!state.gear[gi].apex) {
@@ -679,7 +679,7 @@ function shopPerfectSetGrade(gi, value) {
   gear.grade = Math.max(0, Math.min(max, Math.round(Number(value) || 0)));
   const cap = shopPerfectEnhanceCap(gear);
   if (shopPerfectNum(gear.enhance, 0) > cap) gear.enhance = cap;
-  if (gear.enhance !== shopPerfectCrest10Enhance()) gear.crest10 = "";
+  if (gear.enhance < shopPerfectCrest10Enhance()) gear.crest10 = "";
   if (gear.enhance < shopPerfectNum(shopPerfectSpire().apexMinEnhance, 10)) gear.apex = "";
   shopPerfectRefreshGear(gi);
 }
@@ -689,7 +689,7 @@ function shopPerfectSetEnhance(gi, value) {
   if (!gear) return;
   const max = shopPerfectEnhanceCap(gear);
   gear.enhance = Math.max(0, Math.min(max, Math.round(Number(value) || 0)));
-  if (gear.enhance !== shopPerfectCrest10Enhance()) gear.crest10 = "";
+  if (gear.enhance < shopPerfectCrest10Enhance()) gear.crest10 = "";
   if (gear.enhance < shopPerfectNum(shopPerfectSpire().apexMinEnhance, 10)) gear.apex = "";
   shopPerfectRefreshGear(gi);
 }
@@ -2258,7 +2258,7 @@ function shopPerfectPresetFitRows(state) {
       '<td>' + (active ? '当前' : '<button type="button" class="perfectSmallBtn" onclick="shopPerfectSelectPreset(\'' + shopAttr(row.preset.id) + '\')">选择</button>') + '</td></tr>';
   }).join("");
   return '<div class="hint">按当前预览角色「' + esc(currentCharacter ? currentCharacter.n : state.character) +
-    '」和已勾选场景测算 8 个种子预设的默认配装（规则模式，不套用编辑草稿），按场景直伤排序；选择流派时会恢复该流派的本机草稿。不代表自动求解器的全局最优。</div>' +
+    '」和已勾选场景测算 9 个种子预设的默认配装（规则模式，不套用编辑草稿），按场景直伤排序；选择流派时会恢复该流派的本机草稿。排序只看直伤，不含「终焉之刻」的虚蚀核爆，不能拿它判定该流派强弱。</div>' +
     '<table class="perfectCompare"><thead><tr><th>预设</th><th>场景直伤</th><th>EHP</th><th>共鸣数</th><th></th></tr></thead><tbody>' +
     body + '</tbody></table>';
 }
@@ -2417,7 +2417,8 @@ function shopPerfectWingEditorHtml(gi, state) {
     '<div class="perfectFormGrid">' +
       '<div class="perfectField"><span>尾翼底材</span><button type="button" class="perfectRunePick" onclick="shopBaseDrawerOpen(\'perfectBase\',' + gi + ')">' +
         esc(item.n || gear.base) + '<span class="hint">' + esc(shopBaseDrawerBadgeText(item)) + ' · 从抽屉选择…</span></button></div>' +
-      '<label class="perfectField"><span>阵营套装</span><select onchange="shopPerfectSetGearSet(' + gi + ',this.value)">' + shopPerfectSetOptionsHtml(gi, state) + '</select></label>' +
+      '<div class="perfectField"><span>阵营套装</span><button type="button" class="perfectRunePick" onclick="shopOptionDrawerOpen(\'perfectSet\',' + gi + ')">' +
+        esc(gear.set ? ((shopPerfectSetInfo(gear.set) || {}).n || gear.set) : '无') + '<span class="hint">' + esc(gear.set || '未设置') + ' · 查看套装效果…</span></button></div>' +
     '</div>' +
     (crests.length ? '<div class="hint">自带纹章：' + esc(crests.join("、")) + '</div>' : '') +
     (lines ? '<div class="hint">' + esc(lines) + '</div>' : '') +
@@ -2455,13 +2456,11 @@ function shopPerfectGearEditorHtml(gi, state, calc, levelByRune, triggerByRune) 
     gradeNames.map(entry => '<option value="' + shopAttr(entry.id) + '"' + (Number(gear.grade) === Number(entry.id) ? " selected" : "") + '>' + esc(entry.n) + '</option>').join("") +
     '</select></label>';
   const enhanceMax = shopPerfectEnhanceCap(gear);
-  const enhanceOptions = [];
-  for (let step = 0; step <= Math.min(enhanceMax, 30); step++) enhanceOptions.push('<option value="' + step + '"' + (Number(gear.enhance) === step ? " selected" : "") + '>+' + step + '</option>');
-  if (Number(gear.enhance) > Math.min(enhanceMax, 30)) enhanceOptions.push('<option value="' + Number(gear.enhance) + '" selected>+' + Number(gear.enhance) + '</option>');
   const curEnhance = Number(gear.enhance);
   html += '<div class="perfectField"><span>强化</span><button type="button" class="perfectRunePick" onclick="shopOptionDrawerOpen(\'perfectEnhance\',' + gi + ')">+' + esc(Number.isFinite(curEnhance) ? curEnhance : 0) +
     '<span class="hint">上限 +' + esc(enhanceMax) + ' · 从抽屉选择…</span></button></div>';
-  html += '<label class="perfectField"><span>阵营套装</span><select onchange="shopPerfectSetGearSet(' + gi + ',this.value)">' + shopPerfectSetOptionsHtml(gi, state) + '</select></label>';
+  html += '<div class="perfectField"><span>阵营套装</span><button type="button" class="perfectRunePick" onclick="shopOptionDrawerOpen(\'perfectSet\',' + gi + ')">' +
+    esc(gear.set ? ((shopPerfectSetInfo(gear.set) || {}).n || gear.set) : '无') + '<span class="hint">' + esc(gear.set || '未设置') + ' · 查看套装效果…</span></button></div>';
   html += '<label class="perfectField"><span>Apex</span><select onchange="shopPerfectSetApex(' + gi + ',this.value)">' +
     shopPerfectApexOptionsHtml(gi, state) + '</select></label>';
   html += '<div class="perfectField"><span>纹章十</span><button type="button" class="perfectRunePick" onclick="shopOptionDrawerOpen(\'perfectCrest10\',' + gi + ')">' +
@@ -2520,8 +2519,9 @@ function shopPerfectGearEditorHtml(gi, state, calc, levelByRune, triggerByRune) 
         esc(base ? base.n : "选择符文") + '<span class="hint">更换…</span></button></div>' +
       '<div class="perfectRuneFields">' +
       (hasCrest
-        ? '<div class="perfectField"><span>额外纹章</span><button type="button" class="perfectRunePick" onclick="shopOptionDrawerOpen(\'perfectRuneCrest\',' + gi + ',' + ri + ')">' +
-          esc(rune.crest ? shopCrestName(rune.crest) : '（无）') + '<span class="hint">' + esc(rune.crest || '未选择') + ' · 从抽屉选择…</span></button></div>'
+        ? '<div class="perfectField"><span>额外纹章</span><button type="button" class="perfectRunePick perfectRunePickStacked" onclick="shopOptionDrawerOpen(\'perfectRuneCrest\',' + gi + ',' + ri + ')">' +
+          '<span class="perfectRunePickValue">' + esc(rune.crest ? shopCrestName(rune.crest) : '（无）') + '</span>' +
+          '<span class="hint">' + esc(rune.crest || '未选择') + ' · 从抽屉选择…</span></button></div>'
         : '<div class="hint">该品质没有额外纹章</div>') +
       (hasEffect
         ? '<label class="perfectField"><span>效果</span><select onchange="shopPerfectSetRune(' + gi + ',' + ri + ',\'effect\',this.value)">' +
@@ -2529,8 +2529,9 @@ function shopPerfectGearEditorHtml(gi, state, calc, levelByRune, triggerByRune) 
         : '<div class="hint">该品质没有传说效果</div>') +
       '</div>' +
       (hasEffect && rune.effect === any
-        ? '<div class="perfectField"><span>指定纹章</span><button type="button" class="perfectRunePick" onclick="shopOptionDrawerOpen(\'perfectRuneEffectCrest\',' + gi + ',' + ri + ')">' +
-          esc(rune.effect_crest ? shopCrestName(rune.effect_crest) : '（无）') + '<span class="hint">' + esc(rune.effect_crest || '未选择') + ' · 从抽屉选择…</span></button></div>'
+        ? '<div class="perfectField"><span>指定纹章</span><button type="button" class="perfectRunePick perfectRunePickStacked" onclick="shopOptionDrawerOpen(\'perfectRuneEffectCrest\',' + gi + ',' + ri + ')">' +
+          '<span class="perfectRunePickValue">' + esc(rune.effect_crest ? shopCrestName(rune.effect_crest) : '（无）') + '</span>' +
+          '<span class="hint">' + esc(rune.effect_crest || '未选择') + ' · 从抽屉选择…</span></button></div>'
         : "") +
       (base && base.a && base.a.length
         ? '<div class="hint">本体纹章：' + esc(base.a.join("、")) + (base.fits && base.fits !== "all" ? "；限制：" + esc(base.fits) : "") + '</div>'
@@ -2639,7 +2640,7 @@ function shopPerfectView() {
   }).join("");
   const modeNote = state.mode === "tool"
     ? '<div class="hint">工具模式（测试/复现）：放宽词条槽位/武器限制、武器元素唯一限制与 Apex 适用限制；普通词条在规则模式下也允许重复。强化上限、纹章十 +10/Apex、阵营套装与符文孔数仍按 1.2.0 规则检查；写入后能否被游戏接受需实机确认。</div>'
-    : '<div class="hint">规则模式：按高塔 1.2.0 规则校验。普通词条可以重复；只有带唯一标记的武器元素词条每件限一条；强化上限按品质为 +10/+10/+15/+20/+30（神器无上限，下拉到 +30 实用目标）；Apex 需至少 +10；纹章十需恰好 +10 且先有 Apex；阵营套装可用于头盔/护甲/靴子/尾翼；符文孔不随强化变化，普通装备 3 孔、神器武器 5 孔。第 5 槽尾翼可选加入预览（固定史诗 +0、0 孔）；不加入时生成仍保留当前尾翼，但不计入本页计数。</div>';
+    : '<div class="hint">规则模式：按高塔 1.2.0 规则校验。普通词条可以重复；只有带唯一标记的武器元素词条每件限一条；强化上限按品质为 +10/+10/+15/+20/+30（神器上限 +999；+10 以上仍按 1.2.0 成长公式计算）；Apex 需至少 +10；纹章十需至少 +10 且先有 Apex（+10 以上可保留）；阵营套装可用于头盔/护甲/靴子/尾翼；符文孔不随强化变化，普通装备 3 孔、神器武器 5 孔。第 5 槽尾翼可选加入预览（固定史诗 +0、0 孔）；不加入时生成仍保留当前尾翼，但不计入本页计数。</div>';
   return {
     catalog, state, effective, calc, preset, currentState: current.state, currentCalc: current.calc,
     saveLoaded, currentCharacter, selectedCharacter, levelByRune, triggerByRune,
@@ -2664,9 +2665,9 @@ function shopPerfectHeaderContent(view) {
   const preset = view.preset;
   return '<h2>完美配装 · 模板搭配 <span class="pill">' + esc(preset.name) + '</span> <span class="pill">' + esc(preset.tag) + '</span></h2>' +
     '<div class="hint">' + esc(preset.desc) + '</div>' +
-    '<div class="hint">下方 8 个预设作为默认模板：选一个模板，改底材/品质/强化/套装/词条/符文后即可写入，主要用于方便搭配装备；计算与对比只作参考。各模板的编辑会自动保存为本机草稿；若想回到原模板，点「恢复预设模板」。第 5 槽尾翼可选加入预览，默认带入当前已装备的尾翼；尾翼自带 2 个纹章会参与计数。' +
+    '<div class="hint">下方 9 个预设作为默认模板：选一个模板，改底材/品质/强化/套装/词条/符文后即可写入，主要用于方便搭配装备；计算与对比只作参考。各模板的编辑会自动保存为本机草稿；若想回到原模板，点「恢复预设模板」。第 5 槽尾翼可选加入预览，默认带入当前已装备的尾翼；尾翼自带 2 个纹章会参与计数。' +
       (shopPerfectRecommendedLinesDiffer(state) ? ' 当前词条/roll 与本流派最新推荐不同，可在编辑区点「使用最新推荐词条」只替换装备词条。' : '') + '</div>' +
-    '<div class="hint" id="perfectMultiplierNote">注意：8 个预设模板仍是旧的非倍率组合，默认不含「倍率符文」；符文选择器可选完整 1261 条（含 548 条倍率符文、545 种不同效果，各有触发条件），但当前 DPS / 场景计算没有把倍率符文效果纳入，换入后数值不会反映其倍率收益，需在游戏内实测。</div>' +
+    '<div class="hint" id="perfectMultiplierNote">注意：9 个预设中只有「终焉之刻」使用倍率符文（14 枚虚蚀/侵蚀分支：8×虚空之触 + 6×增幅终焉之刻）；其余 8 个仍是旧的非倍率组合。符文选择器可选完整 1261 条（含 548 条倍率符文、545 种不同效果，各有触发条件），但上方 DPS / 场景计算没有把倍率符文效果纳入；「终焉之刻」的核爆只看下方专用估算，需在游戏内实测。</div>' +
     '<div class="perfectPresetRow">' + view.presetRows + '</div>' +
     '<div class="perfectToolbar">' +
       '<label><input type="checkbox"' + (state.mode === "rules" ? " checked" : "") + ' onchange="shopPerfectSetMode(this.checked?\'rules\':\'tool\')">规则模式</label>' +
@@ -3669,11 +3670,32 @@ function shopPerfectTrainingDummyTraitSimulation(state, calc) {
 function shopPerfectMultiplierCoverageHtml(calc) {
   const rows = ((calc && calc.runes) || []).filter(row => row.base && row.base.type === "multiplier");
   if (!rows.length) {
-    return '<div class="hint" id="perfectMultiplierUsedNote">当前配装没有倍率符文；8 个默认模板也不含倍率符文（可在符文选择器手动加入 548 条）。</div>';
+    return '<div class="hint" id="perfectMultiplierUsedNote">当前配装没有倍率符文；9 个默认模板中只有「终焉之刻」含倍率符文（可在符文选择器手动加入 548 条）。</div>';
   }
   const names = rows.slice(0, 8).map(row => row.base.n + "（Lv." + (row.level || 1) + "）").join("、");
   return '<div class="hint" id="perfectMultiplierUsedNote">当前配装含 <b>' + rows.length + '</b> 枚倍率符文：' + esc(names) +
     (rows.length > 8 ? " 等" : "") + '。本页 DPS / EHP 未计它们的数值倍率与触发条件（只计纹章），需以游戏内实测为准。</div>';
+}
+
+function shopPerfectTerminalHourHtml(calc) {
+  const est = shopPerfectTerminalHour(calc);
+  if (!est) return "";
+  const fmt = (value, digits) => shopPerfectFmt(value, digits === undefined ? 1 : digits);
+  const attackFrequency = est.hitsPerAttack > 0 ? est.hitsPerSec / est.hitsPerAttack : 0;
+  let html = '<div id="perfectTerminalHourNote" style="margin-top:12px;padding:12px 14px;border:1px solid #8c7438;border-radius:10px">' +
+    '<h3>终焉之刻 · 虚蚀核爆估算（不计入上方 DPS）</h3>' +
+    '<div class="hint">按当前配装的符文等级、Apex 增幅、虚蚀上限与 HasteTempo / HasteChain 实际命中速率估算；这是「终焉之刻」的专属口径，不是完整配装 DPS。</div>' +
+    '<ul>' +
+    '<li><b>叠层：</b>' + fmt(est.touch, 0) + ' 枚虚空之触（Lv.2，每次命中 +' + fmt(est.touch, 0) + ' 层）→ 上限 <b>' + fmt(est.cap, 0) + '</b> 层，每 <b>' + fmt(est.hitsToFull, 0) + '</b> 次命中触发一次核爆。</li>' +
+    '<li><b>命中：</b>' + esc(est.weaponName || "当前武器") + '（基础 ' + fmt(est.baseSpeed, 2) + ' 攻速，面板 ' + fmt(est.attackSpeed, 2) + '，HasteTempo rate ' + fmt(est.rate, 3) + ' / motion ' + fmt(est.motion, 2) + '）主挥击约 <b>' + fmt(est.hitsPerAttack, 2) + '</b> 段 × ' + fmt(attackFrequency, 2) + ' 次/秒 = <b>' + fmt(est.hitsPerSec, 2) + '</b> 命中/秒 → 约 <b>' + fmt(est.explosionsPerSec, 2) + '</b> 次核爆/秒。</li>' +
+    '<li><b>核爆：</b>当前终焉之刻合计 <b>' + fmt(est.end, 0) + '%</b> 最大生命/次（已计本命 ×' + fmt(est.nativeScale, 2) + '：' + fmt(est.normalPct, 1) + '%）；首领/小首领 ×0.1 = <b>' + fmt(est.bossPct, 2) + '%</b>。</li>' +
+    '<li><b>裸估算：</b>普通目标约 <b>' + fmt(est.normalPctPerSec, 0) + '%</b> 最大生命/秒；首领约 <b>' + fmt(est.bossPctPerSec, 0) + '%</b> 最大生命/秒。</li>' +
+    '</ul>';
+  if (est.weakened) {
+    html += '<div class="hint">条件增伤参考：枯萎 4 的瘟疫（虚弱目标）+15% 生效时约 ' + fmt(est.boostedPct, 1) + '%/次、' + fmt(est.boostedPctPerSec, 0) + '%/秒；上述裸估算没有乘这部分。血契 2 的“高血 +15%”只在带 blood_rage/strong_blood 装备特性时成立，本模板不计。</div>';
+  }
+  html += '<div class="hint">未计：每次核爆同时附带的 100% 武器伤害、普通直伤、迅捷 6·鼓点的叠攻速、侵蚀裂隙额外叠层、血月 3 叠层 / 低血 4 件，以及命中丢失。攻速超过 5×基础攻速会撞 HasteTempo CAP；模板用 12 条 sp_speed 到换影匕首约 25 命中/秒。命中数按 HasteChain 的 cut 预算/主挥击模型近似（近战主挥击周期取 wait；若实战回城/贴身丢失需以游戏内为准）。</div></div>';
+  return html;
 }
 
 function shopPerfectSetSummaryHtml(calc) {
@@ -3710,6 +3732,7 @@ function shopPerfectSummaryContent(view) {
     shopPerfectScenarioToolbarHtml(state) +
     shopPerfectStatsHtml(calc, state) +
     shopPerfectMultiplierCoverageHtml(calc) +
+    shopPerfectTerminalHourHtml(calc) +
     shopPerfectSetSummaryHtml(calc) +
     (() => {
       const dummy = shopPerfectTrainingDummyActionCounts(state);
@@ -3854,7 +3877,7 @@ function shopPerfectEditorGearCardsContent(view) {
 
 function shopPerfectEditorContent(view) {
   return '<h2>编辑配装</h2>' +
-    '<div class="hint">本页默认模板为传说品质 +10、3 个普通符文孔（1.2.0 孔位不再随强化等级赠送）；品质、强化（按 1.2.0 品质上限；神器无上限）、阵营套装、外观、自定义名称与符文品质均可调。武器底材可选 19 把神器，选神器时自动补到 5 个符文孔（用当前符文模板填充，可自行更换）；切回普通武器时只写入前 3 个孔。纹章十仅在恰好 +10 且有 Apex 时可选；降低强化后，超出当前词条上限的行会保留但标记为未生效，且不会写入存档。第 5 槽尾翼可在本页加入预览（可保留当前尾翼、换任意尾翼底材/套装或移除）；尾翼固定史诗 +0、0 孔。底材与词条选项会随「规则模式」与底材开关变化。</div>' +
+    '<div class="hint">本页默认模板为传说品质 +10、3 个普通符文孔（1.2.0 孔位不再随强化等级赠送）；品质、强化（按 1.2.0 品质上限；神器无上限）、阵营套装、外观、自定义名称与符文品质均可调。武器底材可选 19 把神器，选神器时自动补到 5 个符文孔（用当前符文模板填充，可自行更换）；切回普通武器时只写入前 3 个孔。纹章十在至少 +10 且有 Apex 时可选；+10 以上继续强化会保留（降到 +10 以下会清）；降低强化后，超出当前词条上限的行会保留但标记为未生效，且不会写入存档。第 5 槽尾翼可在本页加入预览（可保留当前尾翼、换任意尾翼底材/套装或移除）；尾翼固定史诗 +0、0 孔。底材与词条选项会随「规则模式」与底材开关变化。</div>' +
     '<div id="perfectOptimizeBarHost">' + shopPerfectOptimizeBarHtml(view.state) + '</div>' +
     '<div id="perfectEditorTopActions">' + shopPerfectEditorTopActionsContent(view) + '</div>' +
     '<div id="perfectGearHost">' + shopPerfectEditorGearCardsContent(view) + '</div>' +
