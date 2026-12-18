@@ -25,6 +25,10 @@ SAVE_SCHEMAS = {
         "legacy": {"save_version": 1, "lines_version": 3, "embers_version": 2},
         "spire": {"version": 1},
     },
+    "1.2.0": {
+        "legacy": {"save_version": 1, "lines_version": 3, "embers_version": 2},
+        "spire": {"version": 1},
+    },
 }
 
 _TOP_FIELDS = (

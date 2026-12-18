@@ -46,6 +46,9 @@ body.shopOpen{overflow:hidden}
 .formRow{display:grid;grid-template-columns:130px 1fr;gap:10px;align-items:center;margin:8px 0}
 .formRow label{color:var(--dim);font-size:12px}
 .formRow input,.formRow select{width:100%;max-width:none}
+.shopBaseField{display:flex;flex-direction:column;gap:6px;min-width:0}
+.shopCheckRow{display:flex;flex-wrap:wrap;align-items:center;gap:5px 14px}
+.shopCheckRow label{display:inline-flex;align-items:center;gap:5px;line-height:1.35;cursor:pointer;min-width:0}
 .lineRow{display:grid;grid-template-columns:1fr 86px 88px;gap:6px;align-items:center;margin:6px 0}
 .lineRow.noElem{grid-template-columns:1fr 86px}
 .lineRow input,.lineRow select{width:100%;max-width:none}
@@ -103,6 +106,33 @@ body.shopOpen{overflow:hidden}
 .buildPlanRuneLine{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
 .buildRuneOption.used{opacity:.62}
 .buildRuneOption.used em{color:var(--dim)}
+.talentList{max-height:560px;overflow:auto;border-top:1px solid var(--rule)}
+.talentRow{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:8px 4px;border-bottom:1px solid var(--rule)}
+.talentRow.lit{background:#1a242d}
+.talentInfo{flex:1;min-width:0}
+.talentInfo small{color:var(--dim)}
+.talentEffect{color:var(--dim);font-size:12px;margin-top:3px}
+.talentAction{display:flex;align-items:center;gap:6px;justify-content:flex-end;flex-wrap:wrap;flex-shrink:0}
+.metaGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;margin:8px 0}
+.metaField{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--dim);min-width:0}
+.metaField input,.metaField select{width:100%;min-width:0}
+.metaField input[type=checkbox]{width:auto;align-self:flex-start}
+.metaItem{border:1px solid var(--rule);border-radius:8px;padding:10px;margin:9px 0;background:#121a21}
+.metaItem .row{flex-wrap:wrap}
+.metaSchoolGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:4px 14px;margin:8px 0;max-height:340px;overflow:auto}
+.metaSchoolRow{display:flex;align-items:center;gap:8px;font-size:12px}
+.metaSchoolRow span{flex:1;min-width:0}
+.metaSchoolRow label{display:flex;align-items:center;gap:3px}
+.metaSchoolRow input[type=checkbox]{width:auto}
+.shopCard textarea{width:100%;background:#0d1318;color:inherit;border:1px solid var(--rule);border-radius:8px;padding:8px;font:12px ui-monospace,Consolas,monospace}
+.lookGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:7px;margin:8px 0}
+.lookItem{display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px solid var(--rule);border-radius:7px;padding:7px 9px;background:#121a21;font-size:12px;min-width:0}
+.lookItem>div:first-child{min-width:0}
+.lookItem small{color:var(--dim)}
+.lookActions{display:flex;align-items:center;gap:7px;flex-wrap:wrap;justify-content:flex-end;flex-shrink:0}
+.lookReq{color:var(--dim);font-size:11px;margin-top:2px}
+.metaInline{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--dim)}
+.metaInline input[type=checkbox]{width:auto}
 @media(max-width:680px){.buildRunePickerToolbar{grid-template-columns:1fr}}
 .danger{color:#ff9b8a}
 .pill{display:inline-block;padding:2px 8px;margin:3px 4px 3px 0;border-radius:999px;background:#1c2731;color:var(--dim);font-size:12px}
@@ -115,6 +145,18 @@ body.shopOpen{overflow:hidden}
 #shopLockHint[hidden]{display:none}
 @media(max-width:680px){#shopLockHint{padding:0 14px 8px}}
 @media(max-width:680px){#shopHead{padding:10px 14px;gap:8px}#shopState{white-space:normal}#shopNotice{padding:8px 14px}#shopBody{padding:12px 14px}#shopBody.shopFill{display:block;overflow:auto}.shopGrid{display:block;height:auto}.shopSide{display:block}.shopToolbar{flex-wrap:wrap}.shopToolbar select{flex:1 1 120px;width:auto}.shopList,.shopDetail{max-height:none}.shopDetail>.hint:first-child{margin-top:10px}.formRow,.lineRow,.lineRow.noElem{grid-template-columns:1fr}}
+#patchBtn{background:#1b2a36;border:1px solid #334b5d;color:#dcecf7}
+#patchNotes{position:fixed;inset:0;z-index:45;background:rgba(5,9,12,.84);display:flex;align-items:flex-start;justify-content:center;padding:28px 16px;overflow:auto}
+#patchNotes[hidden]{display:none}
+.patchCard{width:min(900px,100%);background:#0e151b;border:1px solid #2d3b47;border-radius:14px;padding:22px 26px 28px;box-shadow:0 20px 60px rgba(0,0,0,.6);line-height:1.75}
+.patchCard header{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid var(--rule);padding-bottom:12px;margin-bottom:8px}
+.patchCard h1{font-size:22px;margin:0;color:var(--accent)}
+.patchCard h2{font-size:16px;margin:22px 0 4px;color:#f3e9d8}
+.patchCard p,.patchCard li{color:#cfd8de;font-size:14px}
+.patchCard ul{margin:4px 0 8px;padding-left:22px}
+.patchCard code{background:#17232c;border:1px solid #263642;border-radius:4px;padding:1px 5px;color:#e7d7b8;font-size:12px}
+.patchCard .patchWarn{border-left:3px solid #8a6a3d;background:#1d1a15;padding:8px 12px;border-radius:6px;margin-top:14px;color:#ecd9b4}
+@media(max-width:680px){.patchCard{padding:16px}.patchCard h1{font-size:19px}}
 </style>
 <style>
 /* 悬浮说明窗：替代原生 title tooltip，给较长的说明留出阅读空间。 */
@@ -229,20 +271,103 @@ body.shopOpen{overflow:hidden}
 .perfectRunePickItem:hover{background:#1c2833;border-color:#3d4a55}
 .perfectRunePickItem.on{border-color:#6b5736;background:#382e22;color:var(--accent)}
 .perfectRunePickItem small{font-size:11px;color:var(--dim)}
+/* 当前 BD 工作台 + 统一符文抽屉 */
+.bdGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px;margin:10px 0}
+.bdSlotCard{border:1px solid #2a3946;border-radius:10px;padding:10px 12px;background:#0f1820;min-width:0}
+.bdSlotCard.changed{border-color:#8b6a3a;box-shadow:inset 3px 0 #b18852}
+.bdSlotCard.empty{border-style:dashed;opacity:.85}
+.bdSlotHead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px}
+.bdSlotHead strong{color:var(--accent);font-size:13px;letter-spacing:.5px}
+.bdSlotHead small{font-size:11px;color:var(--dim);white-space:nowrap}
+.bdGearName{font-size:16px;font-weight:700;line-height:1.4;margin:2px 0 4px;overflow-wrap:anywhere}
+.bdGearName .bdDraftMark{font-size:11px;font-weight:400;color:#ffcf72;margin-left:6px}
+.bdSlotCard .hint{line-height:1.5}
+.bdMeta{margin:4px 0;font-size:12px;color:#cfd9e2;line-height:1.55;overflow-wrap:anywhere}
+.bdPill{display:inline-block;border:1px solid #3a4a58;border-radius:999px;padding:1px 7px;margin:2px 4px 2px 0;font-size:11px;color:#dce6ed;background:#14202a}
+.bdPill.on{border-color:#6a5732;color:var(--accent);background:#322a1c}
+.bdPill.warn{border-color:#7a4c49;color:#ffb1a7;background:#2a1a1c}
+.bdPill.mult{border-color:#6d4c95;color:#d6c2ff;background:#22182f}
+.bdSocketLine{font-size:12px;margin:3px 0;line-height:1.5;overflow-wrap:anywhere}
+.bdSocketPick{display:flex;align-items:center;gap:6px;min-width:0}
+.bdSocketPick .perfectRunePick{flex:1;min-width:0}
+.bdSmallBtn{flex:none;padding:4px 7px;border:1px solid #364551;border-radius:7px;background:#1c2731;font-size:12px}
+.bdSection{border:1px solid var(--rule);border-radius:10px;padding:12px 14px;margin:12px 0;background:#121b23}
+.bdSection>h2{margin:0 0 5px;color:var(--accent);font-size:14px}
+.bdSection .hint{line-height:1.55}
+.bdStatRow{display:flex;flex-wrap:wrap;gap:6px 14px;margin:4px 0;font-size:12px;color:var(--dim)}
+.bdStatRow b{color:#f6f3ec;font-weight:600}
+.bdTierList{margin:5px 0 0;padding:0;list-style:none;font-size:12px;line-height:1.5}
+.bdTierList li{padding:2px 0;border-bottom:1px solid #1c2731}
+.bdTierList li:last-child{border-bottom:0}
+.bdTierList .on{color:#e7edf2}
+.bdTierList .off{color:#8b9aa9}
+.bdCrestGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:8px}
+.bdCrestRow{border:1px solid #263441;border-radius:8px;padding:7px 9px;background:#0e161d;min-width:0}
+.bdCrestRow>div:first-child{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.bdCrestRow b{font-size:12px}
+.bdCrestRow small{color:var(--dim);font-size:11px}
+.bdCrestRow .bdTierList{font-size:11px}
+.bdNearList{font-size:12px;line-height:1.55}
+.bdNearList div{padding:3px 0;border-bottom:1px solid #1c2731}
+.bdNearList div:last-child{border-bottom:0}
+.bdSetGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:8px}
+.bdSetCard{border:1px solid #263441;border-radius:8px;padding:7px 9px;background:#0e161d}
+.bdSetCard.active{border-color:#6a5732;background:#17160f}
+.bdSetCard .bdTierList{font-size:11px}
+.bdRuneDrawerTools{display:flex;flex-wrap:wrap;gap:6px;padding:0 14px 6px}
+.bdRuneDrawerTools select,.bdRuneDrawerTools button{flex:1 1 110px;min-width:0;height:30px;padding:3px 6px;font-size:12px;border:1px solid #304150;border-radius:7px;background:#141e27}
+.bdRuneDrawerFoot{flex:none;display:flex;gap:8px;align-items:center;padding:9px 14px 12px;border-top:1px solid var(--rule);background:#0d1318}
+.bdRuneDrawerFoot .hint{flex:1;min-width:0;font-size:11px;line-height:1.4}
+.bdRuneDrawerFoot button{flex:none;padding:6px 10px;border:1px solid #364551;background:#1c2731;border-radius:7px}
+.bdRuneDrawerFoot button.primary{background:#382e22;color:var(--accent);border-color:#6b5736}
+.bdRuneDrawerFoot.bdRuneDrawerFootCustom{display:block}
+.bdRuneCustomFields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 10px;margin:6px 0}
+.bdRuneCustomFields label{display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--dim)}
+.bdRuneCustomFields select{width:100%;height:30px;padding:3px 6px;font-size:12px;border:1px solid #304150;border-radius:7px;background:#141e27}
+.bdRuneDrawerActions{display:flex;justify-content:flex-end;gap:8px;margin-top:6px}
+.bdDrawerItem{display:flex;flex-direction:column;gap:2px;width:100%;padding:7px 9px;text-align:left;border:1px solid #25303a;border-radius:8px;background:#111820;color:#f6f3ec;cursor:pointer}
+.bdDrawerItem:hover{background:#1c2833;border-color:#3d4a55}
+.bdDrawerItem.on{border-color:#6b5736;background:#382e22;color:var(--accent)}
+.bdDrawerItem small{font-size:11px;color:var(--dim);white-space:normal;overflow-wrap:anywhere}
+.bdDrawerItem .bdDrawerTitle{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.bdDrawerItem .bdDrawerTitle b{font-size:12px}
+.bdDrawerItem .bdDrawerTitle i{font-style:normal;font-size:11px;color:var(--dim)}
+.bdDraftBar{position:sticky;bottom:0;z-index:2;background:#131d25;border:1px solid #3d4b57;border-radius:10px;padding:9px 12px;margin:12px 0 0}
+.bdDraftBar .shopActions{margin:5px 0 0}
+.bdDiffLine{font-size:12px;line-height:1.55;margin:2px 0}
+.bdPre{background:#0e151b;border:1px solid #2a3946;border-radius:7px;padding:8px;font-size:11px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
+.bdWarnBox{border:1px solid #8d5a43;border-radius:8px;padding:8px 10px;margin:8px 0;background:#2b1c18;color:#ffd9cb;font-size:12px;line-height:1.55}
+.bdWarnBox b{color:#ffbc9f}
+.bdWarnList{margin:4px 0 2px;padding-left:18px}
+.bdWarnList li{margin:2px 0}
+.bdWarnBox .hint{color:#e4b9a9}
+@media(max-width:720px){.bdGrid,.bdCrestGrid,.bdSetGrid{grid-template-columns:1fr}}
 </style>
-<div id=app><header><svg width="29" height="29" viewBox="0 0 32 32" fill="currentColor"><path d="M2 9h28l-2 4-8 3v6l6 3v2H6v-2l6-3v-6H8zM14 1l1.7 3.3L19 6l-3.3 1-1.7 2-1.4-2L9 6l3.6-1.7z"/></svg><strong>锻炉手册</strong><small>装备大师 1.1.2</small><span>离线资料库</span><button id=shopBtn disabled>高塔工坊</button><button id=fav>☆ 收藏</button></header><div id=shopLockHint>高塔工坊尚未解锁：正在读取高塔存档…</div>
+<div id=app><header><svg width="29" height="29" viewBox="0 0 32 32" fill="currentColor"><path d="M2 9h28l-2 4-8 3v6l6 3v2H6v-2l6-3v-6H8zM14 1l1.7 3.3L19 6l-3.3 1-1.7 2-1.4-2L9 6l3.6-1.7z"/></svg><strong>锻炉手册</strong><small>装备大师 1.1.2</small><span>离线资料库</span><button id=shopBtn disabled>高塔工坊</button><button id=patchBtn onclick="document.getElementById('patchNotes').hidden=false">1.2.0 新机制</button><button id=fav>☆ 收藏</button></header><div id=shopLockHint>高塔工坊尚未解锁：正在读取高塔存档…</div>
 <nav id=tabs></nav><div class=tools><input id=q type=search aria-label="搜索" placeholder="搜索名称、效果、纹章或英文 ID"><select id=filter aria-label="分类"></select><select hidden id=crest aria-label="纹章"></select><button id=reset>重置</button></div>
 <main><aside id=list></aside><article id=info></article></main><footer><span id=count></span><span id=keys>按 / 搜索　↑ ↓ 选择　← 返回</span></footer></div>
 
 <div id=shop hidden><div id=shopHead><strong>高塔工坊</strong><div id=shopTabs></div><span id=shopState></span><button id=shopBackup data-tip-title="备份存档" data-tip="立即生成一份当前存档的手动备份。备份不依赖写入权限，游戏运行时也可以备份；退出游戏后再备份一次更稳妥。">备份存档</button><button id=shopRefresh>刷新</button><button id=shopClose>关闭</button></div><div id=shopNotice></div><div id=shopBody></div></div>
+<div id=patchNotes hidden role=dialog aria-modal=true aria-label="1.2.0 新机制"><div class="patchCard"><header><h1>GEARSMITH 1.2.0 · 新机制与工坊编辑说明</h1><button onclick="document.getElementById('patchNotes').hidden=true">关闭</button></header>
+<p>这份说明对应 1.2.0（1.1.6 大更）。上方图鉴在原有五组（符文/传说装备/武器解锁/组合共鸣/纹章）基础上，新增了「神器」「尾翼」「魔仆」「刻纹盘」「套装」五个 1.2.0 内容页；高塔工坊的「刻纹盘」「魔仆」「养成」「角色外观」「王座」页以及装备工坊的新底材，用于覆盖新机制的正常可修改点。<b>写入存档前请完全退出游戏</b>，工坊每次写入都会自动备份；本工具不会自动操作游戏进程或删除爬塔检查点。</p>
+<h2>难度与图鉴</h2><ul><li>1.2.0 的难度是四档索引：<code>0 学徒 / 1 熟手 / 2 噩梦 / 3 地狱</code>；存在 <code>tier_pick</code> / <code>tier_open</code> 时游戏会忽略旧的 <code>difficulty</code> / <code>difficulty_open</code>。工坊会同步写旧镜像，并要求当前难度不高于已开放难度。</li><li>图鉴最高难度写 <code>codex.best_clear</code>（<code>-1</code> 表示未通关，0-3 对应四档），同时同步旧的 <code>best_tier</code>（-1/0/1/3/4）。</li><li>进行中的一局会把难度抄进 <code>spire_run.cfg</code>；改存档难度只影响下一局与界面。</li></ul>
+<h2>强化上限、开孔与破损</h2><ul><li>强化上限按品质：普通 +10、精良 +10、稀有 +15、史诗 +20、传说 +30；可载入的 19 把神器底材无上限（用 <code>999</code> 作为哨兵）；尾翼为 +0。</li><li>开孔上限：普通/套装装备 3 孔、神器 5 孔、尾翼 0 孔。存档里的 <code>holes</code> 是“已开孔位”，<code>broken</code> 是“破损孔位”，有效可开数为上限减破损；不要在存档写 <code>burst</code>（瞬态）。</li><li>强化不再赠送符文孔；<code>sockets</code> 长度必须等于已开孔数，未镶为 0。工坊新建装备按当前上限校验并写入 <code>holes</code>。</li></ul>
+<h2>六派套装 · 模具 · 神器</h2><ul><li>六套：血月角斗士、晶窟夜翼、牛头人、火蜥蜴、影骑、血裔；每套 4 件（头/甲/靴/尾翼），2/3/4 件分三档。存档在 gear 顶层写 <code>set</code>（仅头甲靴尾翼），材料在 <code>spire.mats</code>（每次套装锻造耗 5 个）。</li><li>1.2.0 的“五档模具”是 <code>spire.casts</code>：<code>fine/rare/epic/dark</code> 固定品质保底，<code>relic:&lt;神器&gt;</code> 为神器模具，<code>bit:&lt;神器&gt;</code> 为神器模具残片（10 合 1）。旧的 <code>spire.molds</code> 是 1.1.6 的槽位模具，1.2.0 已停用，仅保留旧档与材料编辑。</li><li>神器没有独立的 <code>artifact</code> 字段：它就是 <code>base</code> 为 19 个隐藏武器之一的普通 gear，<code>slot=weapon</code>，强化上限无上限、5 孔。装备工坊的「显示神器底材」可新建/克隆。</li></ul>
+<h2>蚀刻板（刻纹盘）</h2><ul><li><code>[spire] talents</code> 只有 <code>owned / plan / plans / repeat</code>：<code>owned</code> 是永久解锁的“节点 → 已付碎片”，<code>plans</code> 是三个方案各自的点亮集合，<code>plan</code> 是当前方案 0-2，<code>repeat</code> 只记录 4 个无尽节点的等级 1-9999。</li><li>每方案必须从 <code>origin</code> 沿 <code>links</code> 连通；最多点亮 2 个誓约（key）。刻纹点上限 = <code>3 + min(best_floor,100)//2 + max(0,best_floor-100)//10</code>，当前最高层 2020 时为 245。</li><li>「刻纹盘」页点击「点亮」会像游戏内一样补齐最短连通路径；「熄灭」连同断连节点一起移除，已付碎片不返还。写档时可勾选“按正常购买扣碎片”。</li></ul>
+<h2>灾厄魔仆（Banethralls）</h2><ul><li>魔仆 9 个字段：<code>uid / kind / grade / atk / speed / growth / temper / level / sockets</code>；<code>grade</code> 0-4 对应一至五阶，<code>level</code> 0-20；强化只加等级，不自动改 atk/speed/growth。</li><li>符文 3 个字段：<code>uid / id / grade</code>（0-2）。<code>twin / giant / possess / feast</code> 仅传说（grade=2）；同一魔仆内不能镶两枚同 id 符文，同一符文 uid 全局只能装一次。</li><li><code>thrall_uid</code> 是魔仆与魔仆符文的共享分配器；<code>thrall_active</code> 必须指向一只存在的魔仆；<code>thrall_gift</code> 是“50 层保底魔核是否已领”的布尔。工坊直接写最终状态，绕过鉴定/强化/镶嵌概率。</li></ul>
+<h2>工坊起始 · 学派池 · Legacy 升级 · 材料</h2><ul><li>起始选择：<code>'' / gold / socket / rune:&lt;符文 key&gt;</code>，需先在 Legacy 解锁对应 <code>start_gold/start_socket/start_rune</code>；符文文件夹最多 12 夹、每夹 120 枚且不重复，<code>folder_on</code> 只是当前显示页。</li><li>学派池：<code>schools.pinned / banned</code> 的元素是 47 个纹章 id（不是中文名）；置顶槽位 0-2、禁用槽位 0-3，两者互斥。越界项会被游戏移到 parked 列表。</li><li>Legacy 升级：<code>legacy.ranks</code> 上限随键不同（通用、工坊、起始、武器线），新增大背包 <code>bag</code> 无硬上限；工坊会按已知上限校验。</li><li>材料：石头 <code>blaze/fang/scale_0..2</code>；旧模具 <code>slot:tier</code>（tier≥2）；套装材料 <code>spire.mats</code>；宝物 <code>spire.treasures</code>（6 种）；模具/残片 <code>spire.casts</code>；自动分解、携带栏位与已携带装备也都在「养成」页。</li></ul>
+<h2>角色外观 · 灰烬王座 · 护符</h2><ul><li><b>角色外观</b>写 <code>[feats] looks</code>：当前角色、已解锁角色 <code>characters</code>、服装、武器皮肤、据点装饰、已拥有外观与 <code>show_gear</code>。13 个官方角色默认开放；<b>幽火亡魂</b>原版由高塔排行榜前 5 奖励解锁；<b>红衣铸匠</b>由 Steam 支持者 DLC 权益决定，存档编辑不能伪造；其余（齐天大马猴等）可按已解锁列表处理。</li><li><b>灰烬王座</b>：<code>open</code> 0-5、<code>on</code>、<code>step</code> 1-5、<code>best_stars</code>（-1 未通关）、<code>best_step</code>；<code>throne_top = max(open, 1 if hell_cleared else 0)</code>。开启出战时游戏会把难度设为地狱；本工具保存 <code>on=true</code> 时也同步把当前难度切到地狱（要求地狱已开放），并校验当前阶不超过已开放阶数。 <code>trophy</code> 保留原值、不编辑。</li><li><b>护符</b>：<code>charms.open</code> 12 个 id 可在「王座」页勾选记录；但 1.2.0 所有护符 unlock=0，当前不改变战斗效果。</li></ul>
+<h2>使用提醒</h2><ul><li>刻纹盘依赖当前 <code>best_floor</code> 的刻纹点与 gate；修改最高层后，请回到刻纹盘重新读取/点亮。存在未结束爬塔检查点时，游戏会锁定刻纹盘并使用对局快照，写入不会影响那一局。</li><li>已付碎片（<code>owned</code>）超过 <code>earned</code> 或方案超点数会被游戏标为异常，影响排行榜对局；工坊会提示但不会伪造 <code>earned</code>。</li><li>尾翼是独立部位，固定史诗 +0，不参与四槽配装与一键流派；部分尾翼套装在游戏内打造时漏写 <code>set</code>，可在「装备工坊 → 尾翼」手动补上。</li></ul>
+<div class="patchWarn">本工具是离线存档编辑器，不替代游戏验证。首次使用新功能前建议先在副本上预演，并保留工坊自动备份。</div>
+</div></div>
 <div id="fgTip" hidden role="tooltip"></div>
 
 <script>
-const data=[[],[],[],[],[]],labels=['符文','传说装备','武器解锁','组合共鸣','纹章'],el=id=>document.getElementById(id),q=el('q'),filter=el('filter'),list=el('list'),info=el('info'),esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+const data=[[],[],[],[],[]],labels=['符文','传说装备','武器解锁','组合共鸣','纹章','神器','尾翼','魔仆','刻纹盘','套装'],el=id=>document.getElementById(id),q=el('q'),filter=el('filter'),list=el('list'),info=el('info'),esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
 let tab=0,only=false,level=0,active,rows=[],favorites=new Set(),trail=[]
 try{favorites=new Set(JSON.parse(localStorage.forgeFavorites||'[]'))}catch{}
 const norm=x=>x.toLowerCase().replace(/[ _-]/g,''),uid=o=>o.tab+':'+o.k
-data.forEach((group,i)=>group.forEach(o=>{o.tab=i;o.idx=norm([o.n,o.k,o.vol,o.g,o.d,o.c,o.extra,o.type,o.trait,...o.a].join('|'))}))
+data.forEach((group,i)=>group.forEach(o=>{o.tab=i;o.idx=norm([o.n,o.k,o.vol,o.g,o.d,o.c,o.extra,o.type,o.trait,o.statsText,o.legendText,...(o.a||[]),...(o.crests||[])].join('|'))}))
 const crest=el('crest')
 function fgImeComposing(e){return !!(e&&(e.isComposing||e.keyCode===229))}
 let source='2026-12-14 存档快照'
@@ -268,7 +393,7 @@ function render(key){
  if(q.value){const score=o=>o.n===q.value||o.k===q.value?0:o.n.startsWith(q.value)?1:o.n.includes(q.value)?2:3;rows.sort((a,b)=>score(a)-score(b))}
  el('count').textContent=labels[tab]+'　'+rows.length+' / '+data[tab].length+(tab===3?'　已探索 '+data[3].filter(o=>o.g==='已探索').length:'')+(only?'　仅收藏':'')
  el('fav').className=only?'on':'';el('fav').textContent=(only?'★':'☆')+' 收藏 '+favorites.size
- list.innerHTML=rows.map((o,i)=>'<button class="'+(tab===3&&o.g==='已探索'?'seen':'')+'" onclick="choose('+i+',true)"><span class=row>'+esc(o.n)+'<i>'+(favorites.has(uid(o))?'★':'')+'</i></span><small>'+esc(tab===3?o.g+' · '+o.c:tab===2?o.c:[o.g,o.type,...o.a].filter(Boolean).join(' · '))+'</small>'+(tab===3?'<small class=effect>'+esc(o.d)+'</small>':'')+'</button>').join('')||'<div class=empty>没有匹配的条目。试试重置筛选。</div>'
+ list.innerHTML=rows.map((o,i)=>'<button class="'+(tab===3&&o.g==='已探索'?'seen':'')+'" onclick="choose('+i+',true)"><span class=row>'+esc(o.n)+'<i>'+(favorites.has(uid(o))?'★':'')+'</i></span><small>'+esc(tab===3?o.g+' · '+o.c:tab===2?o.c:[o.g,o.type,...o.a].filter(Boolean).join(' · '))+'</small>'+((tab===3||tab>=5)?'<small class=effect>'+esc(o.d)+'</small>':'')+'</button>').join('')||'<div class=empty>没有匹配的条目。试试重置筛选。</div>'
  list.scrollTop=0;active=null
  if(rows.length)choose(Math.max(0,rows.findIndex(o=>o.k===key)),!!key)
  else info.innerHTML='<p class=empty>可以切换分类，或减少搜索词。</p>'
@@ -297,9 +422,29 @@ function show(){
  html+='<h2>2/4/6 件效果</h2>'+o.tiers.map(t=>'<h2>'+t.tier+' 件</h2>'+(t.branches?t.branches.map(b=>'<p><mark>'+esc(b.n)+(b.default?' · 默认':'')+'</mark> '+esc(b.t)+'</p>').join(''):'<p>'+esc(t.text)+'</p>')).join('')+'<p class=hint>2 件效果固定；4/6 件效果按分支生效，标“默认”的是默认分支。游戏内会按当前分支高亮。</p>'+
  (()=>{const rel=data[3].filter(c=>c.a.includes(o.short));return rel.length?'<h2>相关组合共鸣</h2>'+rel.map(c=>link(3,c.k)).join(''):'';})()+
  '<h2>查找对应纹章的符文</h2>'+(data[0].filter(r=>r.a.includes(o.short)).map(r=>link(0,r.k)).join('')||'<p class=hint>没有符文直接带这个纹章。</p>')
- }else{
+ }else if(tab===5){
+ html+=sec('基础属性',esc(o.statsText||'—'))+sec('特性',esc(o.trait||'—'))+sec('说明',esc(o.legendText||'—'))+sec('图鉴与获取',esc(o.c))
+ }else if(tab===6){
+ html+=sec('基础属性',esc(o.statsText||'—'))+sec('特性',esc(o.trait||'—'))+sec('尾翼效果',esc(o.legendText||'—'))+sec('关联纹章',esc((o.crests||[]).join('、')||'—'))+sec('图鉴与获取',esc(o.c))
+ }else if(tab===7){
+ if(o.section==='rune'){html+=sec('符文效果',(o.effects||[]).map(x=>'<p><mark>'+esc(x.gradeName)+'</mark> '+esc(x.text)+'</p>').join('')||'—')+sec('图鉴与获取',esc(o.c))}
+ else{html+=sec('招式：'+esc(o.moveName||'—'),esc(o.moveDesc||'—'))+sec('图鉴与获取',esc(o.c))}
+ }else if(tab===8){
+ html+=sec('节点效果',(o.effects||[]).map(esc).join('<br>')||'无直接效果')+sec('节点信息','分支：'+esc(o.g)+' · 类型：'+esc(o.type)+' · 价格 '+Number(o.price||0)+' 碎片 · '+Number(o.points||0)+' 点'+(o.gate?' · 门槛 '+Number(o.gate):'')+' · 深度 '+Number(o.depth||0)+' · 环 '+Number(o.ring||0))+sec('图鉴与获取',esc(o.c))
+ }else if(tab===9){
+ html+='<h2>2/3/4 件效果</h2>'+Object.entries(o.tiers||{}).map(([k,v])=>'<h2>'+esc(k)+' 件</h2><p>'+esc((v&&v.text)||'')+'</p>').join('')+sec('基础属性',esc(o.statsText||'—'))+sec('材料与部位',esc(o.c))
+ }else if(tab===2){
  html+=sec('武器线开放条件',o.c)+sec('基础 → 进阶',o.d)+'<p class=hint>进阶需 3 余烬。锻造三级依次需 2、2、3 余烬。</p>'+sec('传说开局','出征中实际获得下列任意一件，再用 3 余烬解锁传说节点。只进入掉落池还不够。')+o.ids.map(k=>link(1,k)).join('')
  let others=data[1].filter(x=>x.line===o.k&&!x.ok);if(others.length)html+='<h2>不计入开局的隐藏装备</h2>'+others.map(x=>link(1,x.k)).join('')
+ }else if(tab>=10){
+ if(o.d)html+=sec('图鉴说明',esc(o.d));
+ if(o.statsText&&o.statsText!=='—')html+=sec('属性 / 数值',esc(o.statsText));
+ if(o.trait)html+=sec('特性',esc(o.trait));
+ if(o.legendText)html+=sec('说明',esc(o.legendText));
+ if(o.crests&&o.crests.length)html+=sec('关联纹章',esc(o.crests.join('、')));
+ if(o.effects&&o.effects.length)html+=sec('效果',o.effects.map(x=>typeof x==='string'?'<p>'+esc(x)+'</p>':'<p><mark>'+esc(x.gradeName||'')+'</mark> '+esc(x.text||'')+'</p>').join(''));
+ if(o.tiers&&Object.keys(o.tiers).length)html+='<h2>分档效果</h2>'+Object.entries(o.tiers).map(([k,v])=>'<h2>'+esc(k)+' 件</h2><p>'+esc((v&&v.text)||'')+'</p>').join('');
+ html+=sec('图鉴与获取',esc(o.c));
  }
  info.innerHTML=html+'<h2>查阅说明</h2><p class=hint>依据 1.1.2 正式版内置中文说明与配置。图鉴开放后仍受难度、内容开放时间和掉落规则限制。组合探索状态仅供本地查看。</p>'
 }

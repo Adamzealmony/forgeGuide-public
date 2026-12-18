@@ -29,7 +29,63 @@ MAC_PCK = (
 KNOWN_COUNTS = {
     "1.1.4": [1248, 131, 24, 85, 46],
     "1.1.6": [1248, 131, 24, 85, 46],
+    "1.2.0": [1261, 132, 24, 85, 47],
 }
+
+# Machine-generated catalogs for systems whose parser lives outside the
+# compact core sync.  They are merged from the bundled snapshot so a runtime
+# PCK refresh does not drop the ui's talent/thrall/extra data.
+STATIC_CATALOG_KEYS = ("talents", "thralls", "gearExtras", "artifacts", "wings", "looksCatalog")
+
+
+def _merge_static_catalog_extras(catalog):
+    if not isinstance(catalog, dict):
+        return
+    candidates = []
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        candidates.append(Path(meipass) / "spire_catalog.json")
+    candidates.append(Path(__file__).resolve().with_name("spire_catalog.json"))
+    for candidate in candidates:
+        if not candidate.is_file():
+            continue
+        try:
+            base = json.loads(candidate.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        for key in STATIC_CATALOG_KEYS:
+            if key not in catalog and key in base:
+                catalog[key] = base[key]
+        return
+
+
+def _attach_rune_choices(catalog, fresh_runes):
+    """Keep the full GemCatalog pool that the workshop start picker uses.
+
+    ``catalog.runes`` now includes all 1261 runes (the old 548-multiplier-rune
+    product filter was removed for 1.2.0).  The game's ``Workshop.rune_choices``
+    still excludes class/rule runes, and folders only require a GemCatalog key.
+    Preserve both full key lists so save validation and the start-pick dropdown
+    match the game instead of rejecting legitimate multiplier runes.
+    """
+    if not isinstance(catalog, dict):
+        return
+    runes = catalog.get("runes") or {}
+    all_keys = []
+    choices = []
+    for entry in (fresh_runes or []):
+        if not isinstance(entry, dict):
+            continue
+        key = entry.get("k")
+        if not isinstance(key, str) or not key:
+            continue
+        all_keys.append(key)
+        info = runes.get(key)
+        if info is not None and info.get("type") in ("class", "rule"):
+            continue
+        choices.append({"k": key, "n": entry.get("n") or key, "g": entry.get("g") or ""})
+    catalog["allRuneKeys"] = all_keys
+    catalog["startRunes"] = choices
 
 
 def default_pck_path():
@@ -299,6 +355,7 @@ def collect(pck_path=None, backend="auto", node_path=None, include_catalog=True)
                 runes_q = gdc_parse.parse_bytes((work / "spire_runes.gdc").read_bytes())
                 balance_q = gdc_parse.parse_bytes((work / "balance.gdc").read_bytes())
                 forge_q = gdc_parse.parse_bytes((work / "forge_build.gdc").read_bytes())
+                sets_q = gdc_parse.parse_bytes((work / "spire_sets.gdc").read_bytes())
                 characters_q = parsed["characters"]
                 character_passives_q = parsed["character_passives"]
                 tr_fn = lambda key: translate(key.upper()).rstrip("\0")
@@ -319,7 +376,10 @@ def collect(pck_path=None, backend="auto", node_path=None, include_catalog=True)
                     crest_q=parsed["crest_catalog"],
                     characters_q=characters_q,
                     character_passives_q=character_passives_q,
+                    spire_sets_q=sets_q,
                 )
+                _merge_static_catalog_extras(result["catalog"])
+                _attach_rune_choices(result["catalog"], D[0])
             except Exception as exc:
                 result["catalogError"] = "%s: %s" % (type(exc).__name__, exc)
         return result

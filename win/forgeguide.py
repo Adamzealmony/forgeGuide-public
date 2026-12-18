@@ -113,6 +113,8 @@ class Api:
                 return self._apply(message.get("spec"))
             if action == "restore":
                 return self._restore(message.get("name"))
+            if action == "liveBackup":
+                return self._live_backup(message.get("spec"))
             if action == "backup":
                 return self._backup()
             return {"ok": False, "error": "未知操作"}
@@ -144,6 +146,12 @@ class Api:
         with self._lock:
             return self.engine.backup_current(self.save_path)
 
+    def _live_backup(self, spec):
+        if not isinstance(spec, dict):
+            raise ValueError("spec 必须是对象")
+        with self._lock:
+            return self.engine.apply_live_backup(self.save_path, spec, self.catalog)
+
 
 BRIDGE_JS = r"""
 (function(){
@@ -154,6 +162,7 @@ BRIDGE_JS = r"""
       if (!window.pywebview || !window.pywebview.api || !window.pywebview.api.save) {
         if (tries++ < 100) { setTimeout(dispatch, 100); return; }
         if (message.action === 'backup' && typeof refreshBackup === 'function') refreshBackup({ok:false,error:'无法连接存档服务'});
+        else if (message.action === 'liveBackup' && typeof refreshLiveBackup === 'function') refreshLiveBackup({ok:false,error:'无法连接存档服务'});
         else if (typeof refreshSave === 'function') refreshSave({ok:false,error:'无法连接存档服务'});
         return;
       }
@@ -163,10 +172,12 @@ BRIDGE_JS = r"""
           return;
         }
         if (message.action === 'backup' && typeof refreshBackup === 'function') { refreshBackup(result); return; }
+        if (message.action === 'liveBackup' && typeof refreshLiveBackup === 'function') { refreshLiveBackup(result); return; }
         if (result && result.comboRecords && typeof refreshCombos === 'function') refreshCombos(result.comboRecords);
         if (typeof refreshSave === 'function') refreshSave(result);
       }).catch(function(error){
         if (message.action === 'backup' && typeof refreshBackup === 'function') refreshBackup({ok:false,error:String(error)});
+        else if (message.action === 'liveBackup' && typeof refreshLiveBackup === 'function') refreshLiveBackup({ok:false,error:String(error)});
         else if (typeof refreshSave === 'function') refreshSave({ok:false,error:String(error)});
       });
     }

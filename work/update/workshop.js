@@ -8,19 +8,24 @@ let shopBusy = false, shopNoticeText = '';
 let shopSelectedGear = null, shopGearFilter = '', shopGearSlotFilter = '';
 let shopPendingRestore = null;
 let shopCreate = null, shopCreatePreview = null, shopCreatePendingClone = null;
+let shopCreateEditUid = null;
 let shopRune = null, shopRunePreview = null;
+let shopBdDraft = null, shopBdDraftSha = null, shopBdPick = null, shopBdPreview = null;
+let shopRuneDrawer = null;
 let shopBuildMode = 'combo', shopBuildPreview = null;
 let shopBuildCombos = [], shopBuildCrestTargets = {}, shopBuildComboFilter = '';
 let shopBuildCrestStrategy = 'spread';
+let shopBuildSetTarget = '', shopBuildSetTier = 0, shopBuildWingBase = '';
 let shopBuildRecommendBases = false, shopBuildInitialized = false;
 let shopBuildComboWatchTimer = 0;
 let shopBuildComboWatchInput = null;
 let shopBuildRuneReq = {}, shopBuildRunePickerSlot = '', shopBuildRunePickerFilter = '', shopBuildRunePickerGroup = '';
+let shopBuildRunePickerCrest = '', shopBuildRunePickerSort = 'name';
 let shopBuildRunePickerWatchTimer = 0;
 let shopBuildRunePickerWatchInput = null;
 let shopBuildBaseOverrides = {};
 let shopBuildBasePicker = null;
-let shopBuildBasePickerFilter = '', shopBuildBasePickerGroup = '';
+let shopBuildBasePickerFilter = '', shopBuildBasePickerGroup = '', shopBuildBasePickerCrest = '', shopBuildBasePickerSort = 'name';
 let shopBuildBasePickerWatchTimer = 0;
 let shopBuildBasePickerWatchInput = null;
 let shopScalarPreview = null;
@@ -29,7 +34,6 @@ let fgTipTarget = null, fgTipShowTimer = 0, fgTipHideTimer = 0;
 
 let SHOP_ELEMENTS = ['火焰', '寒冰', '剧毒', '雷霆', '流血'];
 let SHOP_SLOTS = ['weapon', 'head', 'body', 'boots'];
-const SHOP_WORKSHOP_MIN_FLOOR = 200;
 
 function shopAttr(value) {
   return esc(value).replaceAll('"', '&quot;').replaceAll("'", '&#39;');
@@ -204,6 +208,26 @@ function shopRollMax() {
 }
 function shopMaxLines() { return shopRuleNumber('maxLines', 6); }
 function shopMaxEnhance() { return shopRuleNumber('maxEnhance', 10); }
+function shopIsArtifactBase(base) {
+  return !!(shopCatalog && shopCatalog.artifacts && shopCatalog.artifacts[base]);
+}
+function shopIsWingsBase(base) {
+  return !!(shopCatalog && shopCatalog.wings && shopCatalog.wings[base]);
+}
+function shopEnhanceCapFor(grade, base) {
+  if (shopIsWingsBase(base)) return 0;
+  if (shopIsArtifactBase(base)) return shopRuleNumber('enhanceTop', 999);
+  const caps = shopRule('enhanceCaps', null);
+  if (Array.isArray(caps) && caps.length) {
+    const index = Math.max(0, Math.min(Number(grade) || 0, caps.length - 1));
+    return Number(caps[index]) || 0;
+  }
+  return shopMaxEnhance();
+}
+function shopGearMaxPlacesFor(base) {
+  if (shopIsWingsBase(base)) return 0;
+  return shopIsArtifactBase(base) ? shopRuleNumber('artifactSocketMax', 5) : shopRuleNumber('plainSocketMax', 3);
+}
 function shopMaxGrade() {
   const grades = shopRule('grades', []);
   return Array.isArray(grades) && grades.length ? grades.length - 1 : 4;
@@ -241,7 +265,6 @@ function shopSlotIds() {
 }
 function shopWriteBlockReason() {
   if (!shopSave || !shopSave.ok) return '存档尚未读取';
-  if (shopSave.gameRunning) return '游戏正在运行，请先完全退出游戏';
   if (shopExternalWriteBlock) return shopExternalWriteBlock;
   if (shopSave.writeSupported === false) return shopSave.writeBlockedReason || '当前游戏或存档版本尚未验证';
   if (shopCatalog && gameVersion && shopCatalog.version !== gameVersion) return '工坊数据版本 ' + shopCatalog.version + ' 与游戏 ' + gameVersion + ' 不一致';
@@ -287,7 +310,10 @@ function shopCrestToId() {
 function shopCrestName(id) {
   return shopCatalog && shopCatalog.crests[id] ? shopCatalog.crests[id] : (id || '');
 }
-function shopItem(key) { return shopCatalog && shopCatalog.items[key] || null; }
+function shopItem(key) {
+  if (!shopCatalog) return null;
+  return shopCatalog.items[key] || (shopCatalog.artifacts && shopCatalog.artifacts[key]) || (shopCatalog.wings && shopCatalog.wings[key]) || null;
+}
 function shopLook(key) { return shopCatalog && shopCatalog.looks[key] || null; }
 function shopAffix(id) {
   if (!shopCatalog) return null;
@@ -315,6 +341,7 @@ function shopGearSlot(gear) {
   return item ? item.slot : '';
 }
 function shopSlotName(slot) {
+  if (slot === 'wings') return '尾翼';
   return (shopCatalog && shopCatalog.spire.slotNames[slot]) || slot;
 }
 function shopRuneByUid(uid) {
@@ -524,7 +551,7 @@ function shopRequestRead() {
 }
 function shopRequestApply(spec) {
   if (!shopSave || !shopSave.ok) return;
-  if (shopSave.gameRunning) { shopSetNotice('游戏正在运行，请先完全退出游戏再写入。'); return; }
+  if (shopSave.gameRunning) { shopRequestLiveBackup(spec); return; }
   const block = shopWriteBlockReason();
   if (block) { shopSetNotice(block + '。'); return; }
   if (shopBusy) return;
@@ -532,6 +559,16 @@ function shopRequestApply(spec) {
   shopSetNotice('正在写入并校验…');
   shopRender();
   shopPost('apply', {spec: Object.assign({}, spec, {gameVersion})});
+}
+function shopRequestLiveBackup(spec) {
+  if (!shopSave || !shopSave.ok) return;
+  const block = shopWriteBlockReason();
+  if (block) { shopSetNotice(block + '。'); return; }
+  if (shopBusy) return;
+  shopBusy = true;
+  shopSetNotice('正在生成游戏内恢复备份（不改动当前存档）…');
+  shopRender();
+  shopPost('liveBackup', {spec: Object.assign({}, spec, {gameVersion})});
 }
 function shopRequestRestore(name) {
   if (!shopSave || !shopSave.ok) return;
@@ -567,6 +604,15 @@ function installWorkshopCatalog(payload) {
   if (shopOverlayOpen) shopRender();
 }
 function refreshSave(payload) {
+  // A failed apply/restore validation must not replace the last good save
+  // snapshot with an {ok:false} error object.  Keeping the old snapshot lets
+  // the current tab keep its draft/input state and retry after fixing the form.
+  if (!(payload && payload.ok) && shopSave && shopSave.ok) {
+    shopBusy = false;
+    shopSetNotice((payload && payload.error) || '操作未完成，请检查输入后重试');
+    if (shopOverlayOpen) shopRender();
+    return;
+  }
   shopSave = payload || {ok: false, error: '读取存档失败'};
   shopBusy = false;
   shopUpdateEntry();
@@ -583,10 +629,34 @@ function refreshSave(payload) {
   } else {
     shopSetNotice((payload && payload.error) || '读取存档失败');
   }
+  if (payload && payload.ok && Array.isArray(payload.warnings) && payload.warnings.length) {
+    shopSetNotice((shopNoticeText ? shopNoticeText + '\n' : '') +
+      '⚠ 游戏适配提示（非阻断，请确认）：' + payload.warnings.join('；'));
+  }
   shopCreatePreview = null;
   shopBuildPreview = null;
   shopRunePreview = null;
   shopScalarPreview = null;
+  if (shopOverlayOpen) shopRender();
+}
+function refreshLiveBackup(payload) {
+  shopBusy = false;
+  if (payload && payload.ok && payload.liveBackup) {
+    if (shopSave && shopSave.ok) {
+      shopSave.backups = payload.backups || shopSave.backups;
+      if (typeof payload.gameRunning === 'boolean') shopSave.gameRunning = payload.gameRunning;
+    }
+    const bits = [];
+    if (payload.addedGear && payload.addedGear.length) bits.push('新增装备 ' + payload.addedGear.length + ' 件');
+    if (payload.addedRunes && payload.addedRunes.length) bits.push('新增符文 ' + payload.addedRunes.length + ' 枚');
+    if (payload.editedGear && payload.editedGear.length) bits.push('修改装备 ' + payload.editedGear.length + ' 件');
+    shopSetNotice('已生成游戏内恢复备份：' + payload.liveBackup +
+      (bits.length ? '（' + bits.join('、') + '）' : '') +
+      '。当前存档未改动；无需退出：请在游戏主菜单 →「存档备份」→ 选它 →「恢复」，恢复后回来点「刷新」。' +
+      (payload.warnings && payload.warnings.length ? '\n⚠ 游戏适配提示（非阻断，请确认）：' + payload.warnings.join('；') : ''));
+  } else {
+    shopSetNotice((payload && payload.error) || '生成游戏内恢复备份失败');
+  }
   if (shopOverlayOpen) shopRender();
 }
 function refreshBackup(payload) {
@@ -612,10 +682,9 @@ function refreshBackup(payload) {
 function shopWorkshopLockReason() {
   if (!shopSave) return '正在读取高塔存档';
   if (!shopSave.ok) return '未读取到高塔存档';
-  const floor = Number(shopSave.spire && shopSave.spire.best_floor);
-  if (!Number.isFinite(floor) || floor < SHOP_WORKSHOP_MIN_FLOOR) {
-    return '需要高塔最高层达到 ' + SHOP_WORKSHOP_MIN_FLOOR + ' 层（当前 ' + (Number.isFinite(floor) ? floor : 0) + ' 层）';
-  }
+  // The old 200-floor entry gate was removed by request; the workshop now
+  // opens whenever a readable save is available.  (Earlier edits of low
+  // floors can still be rejected by the engine's own best_floor checks.)
   return '';
 }
 function shopUpdateEntry() {
@@ -664,9 +733,20 @@ function shopCloseShop() {
   document.body.classList.remove('shopOpen');
 }
 function shopSwitch(name) {
+  // The meta page edits a DOM form without a persistent draft object.  Keep
+  // its current values when leaving the tab so switching away and back does
+  // not silently discard them (discard/save clear the pending snapshot).
+  if (shopTabName === 'meta' && name !== 'meta' && typeof shopMetaCaptureForm === 'function' &&
+      shopSave && shopSave.ok && document.getElementById('shopMetaStartPick')) {
+    shopMetaPending = shopMetaCaptureForm();
+  }
   shopTabName = name;
   shopPendingRestore = null;
   shopScalarPreview = null;
+  shopCreateEditUid = null;
+  shopRuneDrawer = null;
+  shopBdPick = null;
+  shopBdPreview = null;
   shopSetNotice('');
   shopRender();
 }
@@ -681,6 +761,7 @@ function shopStateText() {
   if (!shopSave.ok) return '存档读取失败';
   const block = shopWriteBlockReason();
   if (block) return '只读 · ' + block;
+  if (shopSave.gameRunning) return '游戏运行中 · 可生成游戏内恢复备份';
   if (shopWriteNotice()) return '游戏已退出 · 兼容模式';
   return '游戏已退出 · 可写入';
 }
@@ -698,29 +779,70 @@ function shopRender() {
   if (shopTabName !== "perfect" && typeof shopPerfectRunePicker !== "undefined") shopPerfectRunePicker = null;
   body.classList.toggle('shopFill', shopTabName === 'warehouse');
   if (shopTabName === 'save') shopRenderSave();
+  else if (shopTabName === 'bd') shopRenderBd();
   else if (shopTabName === 'warehouse') shopRenderWarehouse();
   else if (shopTabName === 'create') shopRenderCreate();
   else if (shopTabName === 'runes') shopRenderRuneWorkshop();
+  else if (shopTabName === 'talents') shopRenderTalents();
+  else if (shopTabName === 'thralls') shopRenderThralls();
+  else if (shopTabName === 'meta') shopRenderMeta();
+  else if (shopTabName === 'looks') shopRenderLooks();
+  else if (shopTabName === 'throne') shopRenderThrone();
   else if (shopTabName === 'build') shopRenderBuild();
+  else if (shopTabName === 'evolution') shopRenderEvolution();
   else shopRenderPerfect();
+  if (shopTabName === 'save' && typeof shopExtraArchiveHtml === 'function') {
+    body.insertAdjacentHTML('beforeend', shopExtraArchiveHtml());
+  }
+  if (shopRuneDrawer) body.insertAdjacentHTML('beforeend', shopBdRuneDrawerHtml());
+  if (shopBdPick) body.insertAdjacentHTML('beforeend', shopBdPickHtml());
 }
 
 /* ---------- save panel ---------- */
 
+function shopTierName(value) {
+  const names = ['学徒', '熟手', '噩梦', '地狱'];
+  const n = Number(value);
+  return Number.isInteger(n) && n >= 0 && n < names.length ? names[n] : String(value);
+}
+function shopTierLabel(value) {
+  const n = Number(value);
+  return Number.isInteger(n) && n >= 0 && n < 4 ? n + ' ' + shopTierName(n) : String(value);
+}
+function shopHasTierFields() {
+  return !!(shopSave && shopSave.legacy && shopSave.legacy.tier_pick !== null && shopSave.legacy.tier_pick !== undefined);
+}
 function shopFieldMeta() {
-  return [
+  const fields = [
     ['legacy.embers', '余烬'],
     ['legacy.runs', '累计出征'],
     ['legacy.hard_runs', '熟手及以上出征'],
-    ['legacy.difficulty', '当前难度'],
-    ['legacy.difficulty_open', '已开放难度'],
+  ];
+  if (shopHasTierFields()) {
+    fields.push(
+      ['legacy.tier_pick', '当前难度（0 学徒 / 1 熟手 / 2 噩梦 / 3 地狱）'],
+      ['legacy.tier_open', '已开放难度（同上）'],
+      ['codex.best_clear', '图鉴最高难度（-1 未通关 / 0-3）']
+    );
+  } else {
+    fields.push(
+      ['legacy.difficulty', '当前难度（旧五档索引）'],
+      ['legacy.difficulty_open', '已开放难度（旧五档索引）'],
+      ['codex.best_tier', '图鉴最高难度（旧五档索引）']
+    );
+  }
+  fields.push(
     ['legacy.play_seconds', '游戏时长（秒）'],
     ['spire.shards', '高塔碎片'],
     ['spire.earned', '高塔累计获得'],
     ['spire.best_floor', '高塔最高层'],
     ['spire.best_floor_coop', '高塔合作最高层'],
-    ['codex.best_tier', '图鉴最高难度'],
-  ];
+  );
+  return fields;
+}
+function shopFieldLabel(field) {
+  const hit = shopFieldMeta().find(item => item[0] === field);
+  return hit ? hit[1] : field;
 }
 function shopGetField(field) {
   const [section, key] = field.split('.');
@@ -739,8 +861,16 @@ function shopRenderSave() {
   const active = shopActiveCombos(counts);
   const writeBlock = shopWriteBlockReason();
   const writeNotice = shopWriteNotice();
+  const tierText = shopHasTierFields()
+    ? shopTierLabel(l.tier_pick) + ' / ' + shopTierLabel(l.tier_open)
+    : esc(l.difficulty) + ' / ' + esc(l.difficulty_open);
+  const writeHint = writeBlock
+    ? '写入已禁用：' + esc(writeBlock)
+    : (shopSave.gameRunning
+      ? '游戏运行中：确认写入会生成游戏内恢复备份，不直接改 legacy.cfg。然后到游戏主菜单 →「存档备份」→ 选新备份 →「恢复」，无需退出；恢复后回来点「刷新」。' + (writeNotice ? '（' + esc(writeNotice) + '）' : '')
+      : (writeNotice ? '兼容模式：' + esc(writeNotice) + '。写入前会自动备份。' : '游戏已退出，可以写入。写入前会自动备份。'));
   let html = '<div class="shopCard"><div class="hint">存档</div><code>' + esc(shopSave.savePath) + '</code>' +
-    '<div class="hint">' + (writeBlock ? '写入已禁用：' + esc(writeBlock) : writeNotice ? '兼容模式：' + esc(writeNotice) + '。写入前会自动备份。' : '游戏已退出，可以写入。写入前会自动备份。') + '</div>' +
+    '<div class="hint">' + writeHint + '</div>' +
     '<div class="shopActions"><button onclick="shopRefresh()">刷新</button><button onclick="shopOpenShop()">重新读取</button></div></div>';
 
   html += '<div class="shopCard"><div class="hint">概览</div><div class="shopKv">' +
@@ -748,7 +878,7 @@ function shopRenderSave() {
     '<span>高塔碎片</span><b>' + esc(s.shards) + '</b>' +
     '<span>高塔最高层</span><b>' + esc(s.best_floor) + '</b>' +
     '<span>累计出征</span><b>' + esc(l.runs) + '</b>' +
-    '<span>难度</span><b>' + esc(l.difficulty) + ' / ' + esc(l.difficulty_open) + '</b>' +
+    '<span>难度</span><b>' + tierText + '</b>' +
     '<span>游戏时长</span><b>' + esc(shopHours(l.play_seconds)) + '</b>' +
     '<span>收藏墙</span><b>' + esc(l.showcase_count) + '</b>' +
     '<span>高塔装备 / 符文</span><b>' + esc(s.gear_count) + ' / ' + esc(s.rune_count) + '</b>' +
@@ -756,6 +886,7 @@ function shopRenderSave() {
     '</div></div>' + shopActiveCombosBox(counts);
 
   html += '<div class="shopCard"><div class="hint">修改数值（高塔最高层、难度等会影响记录/成就/云同步，写入前会备份）</div>';
+  if (shopHasTierFields()) html += '<div class="hint">1.2.0 起难度读取新的 tier 索引：0 学徒、1 熟手、2 噩梦、3 地狱；旧 difficulty 字段会按游戏的 TO_FIVE 映射同步写入。</div>';
   for (const [field, label] of shopFieldMeta()) {
     const value = shopGetField(field);
     html += '<div class="formRow"><label>' + esc(label) + '</label><input type="number" step="1" id="shopSet-' + field + '" value="' + shopAttr(value) + '"></div>';
@@ -769,8 +900,8 @@ function shopRenderSave() {
     const label = b.forgeguide ? '手册备份' : '游戏备份';
     return '<div class="backupRow"><span><code>' + esc(b.name) + '</code><br><span class="hint">' + shopStamp(b.mtimeNs) + ' · ' + b.size + ' 字节 · ' + label + '</span></span>' +
       (shopPendingRestore === b.name
-        ? '<span><button class="danger" ' + (shopWriteBlocked() ? 'disabled' : '') + ' onclick="shopConfirmRestore()">确认恢复</button> <button onclick="shopPendingRestore=null;shopRender()">取消</button></span>'
-        : '<button ' + (shopWriteBlocked() ? 'disabled' : '') + ' onclick="shopAskRestore(\'' + shopAttr(b.name) + '\')">恢复</button>') + '</div>';
+        ? '<span><button class="danger" ' + (shopWriteBlocked() || shopSave.gameRunning ? 'disabled' : '') + ' onclick="shopConfirmRestore()">确认恢复</button> <button onclick="shopPendingRestore=null;shopRender()">取消</button></span>'
+        : '<button ' + (shopWriteBlocked() || shopSave.gameRunning ? 'disabled' : '') + ' onclick="shopAskRestore(\'' + shopAttr(b.name) + '\')">恢复</button>') + '</div>';
   }).join('') || '<p class="hint">暂无备份</p>';
   html += '</div>';
   body.innerHTML = html;
@@ -790,13 +921,20 @@ function shopScalarPreviewBuild() {
     if (value !== old) changed[field] = value;
   }
   if (!Object.keys(changed).length) { shopSetNotice('没有修改任何数值。'); return; }
+  if (shopHasTierFields()) {
+    const pick = Object.prototype.hasOwnProperty.call(changed, 'legacy.tier_pick') ? changed['legacy.tier_pick'] : current['legacy.tier_pick'];
+    const open = Object.prototype.hasOwnProperty.call(changed, 'legacy.tier_open') ? changed['legacy.tier_open'] : current['legacy.tier_open'];
+    if (Number(pick) > Number(open)) { shopSetNotice('当前难度不能高于已开放难度。'); return; }
+    if (Number(pick) < 0 || Number(pick) > 3 || Number(open) < 0 || Number(open) > 3) { shopSetNotice('难度索引必须在 0-3。'); return; }
+    if (Object.prototype.hasOwnProperty.call(changed, 'codex.best_clear') && (changed['codex.best_clear'] < -1 || changed['codex.best_clear'] > 3)) { shopSetNotice('图鉴最高难度必须在 -1 到 3。'); return; }
+  }
   shopScalarPreview = {set: changed, old: current};
   shopSetNotice('');
   shopRender();
 }
 function shopScalarPreviewBox() {
-  const rows = Object.entries(shopScalarPreview.set).map(([field, value]) =>
-    '<div class="shopKv"><span>' + esc(field) + '</span><b>' + esc(shopScalarPreview.old[field]) + ' → ' + esc(value) + '</b></div>').join('');
+  const rows = Object.entries(shopScalarPreview.set).filter(([field]) => shopScalarPreview.old[field] !== undefined).map(([field, value]) =>
+    '<div class="shopKv"><span>' + esc(shopFieldLabel(field)) + '</span><b>' + esc(shopScalarPreview.old[field]) + ' → ' + esc(value) + '</b></div>').join('');
   return '<div class="shopCard"><div class="hint">将写入以下数值</div>' + rows +
     '<div class="shopActions"><button ' + (shopWriteBlocked() ? 'disabled' : '') + ' onclick="shopConfirmScalars()">确认写入数值</button> <button onclick="shopScalarPreview=null;shopRender()">取消</button></div></div>';
 }
@@ -842,7 +980,7 @@ function shopRenderWarehouse() {
   }).join('') || '<div class="empty">没有匹配的装备。</div>';
   body.innerHTML = '<div class="shopGrid"><div class="shopSide">' +
     '<div class="shopToolbar"><input id="shopGearSearch" type="search" placeholder="搜索装备 / 底材 / uid" value="' + shopAttr(shopGearFilter) + '">' +
-    '<select id="shopGearSlot"><option value="">全部部位</option>' + shopSlotIds().map(s => '<option value="' + s + '"' + (shopGearSlotFilter === s ? ' selected' : '') + '>' + esc(shopSlotName(s)) + '</option>').join('') + '</select></div>' +
+    '<select id="shopGearSlot"><option value="">全部部位</option>' + shopSlotIds().concat(shopCatalog.wings ? ['wings'] : []).map(s => '<option value="' + s + '"' + (shopGearSlotFilter === s ? ' selected' : '') + '>' + esc(shopSlotName(s)) + '</option>').join('') + '</select></div>' +
     '<div class="shopList">' + listHtml + '</div></div><div class="shopDetail">' +
     '<div class="hint">装备 ' + gearList.length + ' 件 · 符文 ' + shopSave.spire.runes.length + ' 枚</div>' +
     shopActiveCombosBox(counts) + (selected ? shopGearDetail(selected) : '<p class="empty">选择一件装备查看。</p>') +
@@ -875,20 +1013,28 @@ function shopGearDetail(gear) {
     ' <small>roll ' + esc(line.roll) + '</small></div>').join('') || '<p class="hint">没有词条</p>';
   const sockets = shopGearSockets(gear).map((rune, i) =>
     '<div class="lineText"><span class="pill">孔 ' + (i + 1) + '</span> ' + (rune ? esc(shopRuneLabel(rune)) + '<br><small>' + esc(shopRuneEffects(rune)) + '</small>' : '<span class="hint">空</span>') + '</div>').join('');
+  const maxPlaces = shopGearMaxPlacesFor(gear.base);
+  const holes = gear.holes === undefined || gear.holes === null ? (gear.sockets || []).length : Number(gear.holes);
+  const broken = Number(gear.broken || 0);
+  const holeText = ' · 孔位 ' + holes + '/' + Math.max(0, maxPlaces - broken) + (broken ? '（破损 ' + broken + '）' : '');
+  const setInfo = gear.set && shopCatalog.sets ? shopCatalog.sets[gear.set] : null;
+  const setText = gear.set ? ' · 套装 ' + (setInfo ? setInfo.n : gear.set) : '';
+  const extraText = typeof shopBdGearExtraText === 'function' ? shopBdGearExtraText(gear) : '';
   return '<div class="shopCard"><div class="row"><strong>' + esc(shopGearTitle(gear)) + '</strong><i>#' + gear.uid + '</i></div>' +
-    '<div class="hint">' + esc(shopSlotName(item ? item.slot : '')) + ' · ' + esc(item ? item.kindName : '') + ' · ' + esc(shopGradeName(gear.grade)) + ' · 强化 +' + esc(gear.enhance) + (gear.crest10 ? ' · 纹章十 ' + esc(shopCrestName(gear.crest10)) : '') + '</div>' +
+    '<div class="hint">' + esc(shopSlotName(item ? item.slot : '')) + ' · ' + esc(item ? item.kindName : '') + ' · ' + esc(shopGradeName(gear.grade)) + ' · 强化 +' + esc(gear.enhance) + holeText + setText + (gear.crest10 ? ' · 纹章十 ' + esc(shopCrestName(gear.crest10)) : '') + (extraText ? ' · ' + esc(extraText) : '') + '</div>' +
     (item ? '<div class="hint">底材：' + esc(item.n) + '；特性：' + esc(item.trait || '无') + '</div>' : '') +
     (look ? '<div class="hint">外观：' + esc(look.n) + '</div>' : '') +
     (gear.apex ? '<div class="hint">Apex：' + esc(shopApexText(gear.apex.id)) + '</div>' : '') +
     (gear.maker ? '<div class="hint">打造者：' + esc(gear.maker) + '</div>' : '') +
     '<h2>词条</h2>' + lines + '<h2>符文孔</h2>' + (sockets || '<p class="hint">没有符文孔。</p>') +
-    '<div class="shopActions"><button onclick="shopCloneToCreate(' + gear.uid + ')">克隆到装备工坊</button></div></div>';
+    '<div class="shopActions"><button onclick="shopBdSetFromWarehouse(' + gear.uid + ')">设为当前装备</button> <button onclick="shopCloneToCreate(' + gear.uid + ')">克隆到装备工坊</button></div></div>';
 }
 
 /* ---------- create ---------- */
 
 function shopDefaultLines(slot, weapon, currentLines) {
   const existing = (currentLines || []).map(l => Object.assign({}, l));
+  if (slot === 'wings') return [];
   const used = new Set(existing.map(l => l.id));
   const maxLines = shopMaxLines();
   const rollMax = shopRollMax();
@@ -909,30 +1055,60 @@ function shopDefaultLines(slot, weapon, currentLines) {
   while (existing.length < maxLines) existing.push({id: defaults[0], roll: rollMax});
   return existing.slice(0, maxLines).map(l => ({id: l.id, roll: l.roll !== undefined ? l.roll : rollMax, element: l.element}));
 }
+function shopNormalizeCreateSockets(s) {
+  if (!s) return;
+  const maxPlaces = shopGearMaxPlacesFor(s.base);
+  let broken = Number(s.broken);
+  if (!Number.isInteger(broken)) broken = 0;
+  broken = Math.max(0, Math.min(maxPlaces, broken));
+  s.broken = broken;
+  let holes = s.holes === undefined || s.holes === null || s.holes === '' ? (s.sockets || []).length : Number(s.holes);
+  if (!Number.isInteger(holes)) holes = 0;
+  holes = Math.max(0, Math.min(maxPlaces - broken, holes));
+  s.holes = holes;
+  const sockets = Array.isArray(s.sockets) ? s.sockets.slice(0, holes) : [];
+  while (sockets.length < holes) sockets.push(0);
+  s.sockets = sockets;
+}
 function shopCreateDefault(slot) {
   const gear = shopCurrentGear(slot);
   if (gear) return shopCreateFromGear(gear);
-  const candidates = Object.keys(shopCatalog.items).filter(k => shopCatalog.items[k].slot === slot && !shopCatalog.items[k].material && !shopCatalog.items[k].legend);
-  const base = candidates[0] || Object.keys(shopCatalog.items).find(k => shopCatalog.items[k].slot === slot && !shopCatalog.items[k].legend);
+  const isWings = slot === 'wings';
+  const candidates = isWings
+    ? Object.keys(shopCatalog.wings || {})
+    : Object.keys(shopCatalog.items).filter(k => shopCatalog.items[k].slot === slot && !shopCatalog.items[k].material && !shopCatalog.items[k].legend);
+  const base = candidates[0] || (isWings ? '' : Object.keys(shopCatalog.items).find(k => shopCatalog.items[k].slot === slot && !shopCatalog.items[k].legend));
   return {
-    sourceUid: null, slot, base, grade: shopMaxGrade(), enhance: shopMaxEnhance(),
+    sourceUid: null, slot, base, grade: isWings ? 3 : shopMaxGrade(),
+    enhance: isWings ? 0 : Math.min(shopMaxEnhance(), shopEnhanceCapFor(shopMaxGrade(), base)),
     look: '', apex: '', crest10: '', custom: '',
-    lines: shopDefaultLines(slot, null, null),
-    sockets: Array.from({length: shopSocketCountMax()}, () => 0), showMaterials: false, showLegends: false
+    lines: isWings ? [] : shopDefaultLines(slot, null, null),
+    holes: 0, broken: 0, set: '', sockets: [], showMaterials: false, showLegends: false, showArtifacts: false
   };
 }
 function shopCreateFromGear(gear) {
   const item = shopItem(gear.base) || {slot: 'weapon'};
-  const lines = shopDefaultLines(item.slot, null, gear.lines || []);
+  const isWings = item.slot === 'wings';
+  const lines = isWings ? [] : shopDefaultLines(item.slot, null, gear.lines || []);
+  const maxPlaces = shopGearMaxPlacesFor(gear.base);
+  let broken = Number(gear.broken);
+  if (!Number.isInteger(broken)) broken = 0;
+  broken = Math.max(0, Math.min(maxPlaces, broken));
+  let holes = gear.holes === undefined || gear.holes === null ? (gear.sockets || []).length : Number(gear.holes);
+  if (!Number.isInteger(holes)) holes = 0;
+  holes = Math.max(0, Math.min(maxPlaces - broken, holes));
   return {
     sourceUid: gear.uid, slot: item.slot, base: gear.base,
-    grade: gear.grade, enhance: gear.enhance,
-    look: gear.look || '', apex: gear.apex ? gear.apex.id : '',
-    crest10: gear.crest10 || '', custom: gear.custom || '',
+    grade: isWings ? 3 : gear.grade, enhance: isWings ? 0 : gear.enhance,
+    look: isWings ? '' : (gear.look || ''), apex: isWings ? '' : (gear.apex ? gear.apex.id : ''),
+    crest10: isWings ? '' : (gear.crest10 || ''), custom: gear.custom || '',
     lines,
-    sockets: Array.from({length: shopSocketCountMax()}, (_, i) => (gear.sockets || [])[i] || 0),
+    holes: isWings ? 0 : holes, broken: isWings ? 0 : broken, set: gear.set || '',
+    sockets: isWings ? [] : Array.from({length: holes}, (_, i) => (gear.sockets || [])[i] || 0),
+    newRunes: [],
     showMaterials: !!(shopItem(gear.base) && shopItem(gear.base).material),
-    showLegends: !!(shopItem(gear.base) && shopItem(gear.base).legend)
+    showLegends: !!(shopItem(gear.base) && shopItem(gear.base).legend),
+    showArtifacts: !!(shopItem(gear.base) && shopIsArtifactBase(gear.base))
   };
 }
 function shopEnsureCreate() {
@@ -953,12 +1129,14 @@ function shopEnsureCreate() {
 function shopCloneToCreate(uid) {
   const gear = shopSave.spire.gear.find(g => g.uid === uid);
   if (!gear) return;
+  shopCreateEditUid = null;
   shopCreatePendingClone = uid;
   shopCreate = null;
   shopTabName = 'create';
   shopRender();
 }
 function shopCreateStateSet(slot) {
+  shopCreateEditUid = null;
   shopCreate = shopCreateDefault(slot);
   shopCreatePreview = null;
   shopRender();
@@ -966,6 +1144,7 @@ function shopCreateStateSet(slot) {
 function shopCreateClone(uid) {
   const gear = shopSave.spire.gear.find(g => g.uid === uid);
   if (!gear) return;
+  shopCreateEditUid = null;
   shopCreate = shopCreateFromGear(gear);
   const sanitized = shopSanitizeCreate(shopCreate);
   const messages = [];
@@ -990,10 +1169,38 @@ function shopCreateChange(key, value) {
     shopRender();
     return;
   }
+  if (key === 'showArtifacts') {
+    shopCreate.showArtifacts = !!value;
+    if (!value && shopIsArtifactBase(shopCreate.base)) {
+      const fallback = Object.keys(shopCatalog.items).find(k => shopCatalog.items[k].slot === shopCreate.slot && !shopCatalog.items[k].legend && !shopCatalog.items[k].material);
+      if (fallback) shopCreate.base = fallback;
+    }
+    shopCreatePreview = null;
+    shopRender();
+    return;
+  }
   if (key === 'enhance') {
-    shopCreate.enhance = shopNum(value, shopMaxEnhance());
+    const cap = shopEnhanceCapFor(shopCreate.grade, shopCreate.base);
+    shopCreate.enhance = Math.max(0, Math.min(cap, Math.round(shopNum(value, shopCreate.enhance))));
     if (shopCreate.enhance !== shopCrest10MinEnhance()) shopCreate.crest10 = '';
     if (shopCreate.enhance < shopApexMinEnhance()) shopCreate.apex = '';
+    shopCreatePreview = null;
+    shopRender();
+    return;
+  }
+  if (key === 'grade') {
+    shopCreate.grade = Math.max(0, Math.min(shopMaxGrade(), Math.round(shopNum(value, shopCreate.grade))));
+    const cap = shopEnhanceCapFor(shopCreate.grade, shopCreate.base);
+    if (shopCreate.enhance > cap) shopCreate.enhance = cap;
+    if (shopCreate.enhance !== shopCrest10MinEnhance()) shopCreate.crest10 = '';
+    if (shopCreate.enhance < shopApexMinEnhance()) shopCreate.apex = '';
+    shopCreatePreview = null;
+    shopRender();
+    return;
+  }
+  if (key === 'holes' || key === 'broken') {
+    shopCreate[key] = Math.round(shopNum(value, 0));
+    shopNormalizeCreateSockets(shopCreate);
     shopCreatePreview = null;
     shopRender();
     return;
@@ -1002,6 +1209,9 @@ function shopCreateChange(key, value) {
     shopCreate.base = value;
     const look = shopCreate.look ? shopLook(shopCreate.look) : null;
     if (look && look.host !== value) shopCreate.look = '';
+    const cap = shopEnhanceCapFor(shopCreate.grade, shopCreate.base);
+    if (shopCreate.enhance > cap) shopCreate.enhance = cap;
+    shopNormalizeCreateSockets(shopCreate);
     const sanitized = shopSanitizeCreate(shopCreate);
     const messages = [];
     if (sanitized.removed.length) messages.push('已移除新底材不适用的词条：' + sanitized.removed.join('、'));
@@ -1019,11 +1229,20 @@ function shopCreateChange(key, value) {
       return;
     }
     shopCreate.apex = id;
+    if (!id) shopCreate.crest10 = '';
     shopCreatePreview = null;
     shopRender();
     return;
   }
-  shopCreate[key] = value;
+  if (key === 'set') {
+    const id = String(value || '');
+    const info = id && shopCatalog.sets ? shopCatalog.sets[id] : null;
+    if (id && (!info || ((info.slots || []).length && !info.slots.includes(shopCreate.slot)))) {
+      shopSetNotice('该套装不能用于当前部位。');
+      return;
+    }
+    shopCreate.set = id;
+  } else shopCreate[key] = value;
   shopCreatePreview = null;
   shopRender();
 }
@@ -1061,6 +1280,7 @@ function shopCreateSocket(i, value) {
   if (!shopCreate) return;
   shopCreate.sockets[i] = shopNum(value, 0);
   shopCreatePreview = null;
+  shopRender();
 }
 function shopCreateCustom(value) {
   if (!shopCreate) return;
@@ -1170,6 +1390,7 @@ function shopSanitizeCreateLines(s, weaponItem) {
   return removed;
 }
 function shopSanitizeCreate(s) {
+  shopNormalizeCreateSockets(s);
   const weaponItem = shopCreateWeaponItem(s);
   const removed = shopSanitizeCreateLines(s, weaponItem);
   let apexRemoved = false;
@@ -1195,15 +1416,44 @@ function shopRenderCreate() {
   const body = el('shopBody');
   if (!shopCatalog || !shopSave || !shopSave.ok) { body.innerHTML = '<p class="empty">正在读取工坊数据…</p>'; return; }
   const s = shopEnsureCreate();
+  const editUid = shopCreateEditUid;
+  const isWings = s.slot === 'wings';
+  if (isWings) {
+    s.grade = 3; s.enhance = 0; s.apex = ''; s.crest10 = ''; s.look = '';
+    s.lines = []; s.holes = 0; s.broken = 0; s.sockets = [];
+  }
   if (s.grade > shopMaxGrade()) s.grade = shopMaxGrade();
-  if (s.enhance > shopMaxEnhance()) s.enhance = shopMaxEnhance();
+  const maxEnhance = shopEnhanceCapFor(s.grade, s.base);
+  if (s.enhance > maxEnhance) s.enhance = maxEnhance;
+  if (s.enhance < 0) s.enhance = 0;
+  if (s.enhance !== shopCrest10MinEnhance()) s.crest10 = '';
+  if (s.enhance < shopApexMinEnhance()) s.apex = '';
+  shopNormalizeCreateSockets(s);
   if (s.crest10 && !shopCatalog.crests[s.crest10]) s.crest10 = '';
+  if (s.set) {
+    const setInfo = shopCatalog.sets ? shopCatalog.sets[s.set] : null;
+    if (!setInfo || ((setInfo.slots || []).length && !setInfo.slots.includes(s.slot))) s.set = '';
+  }
   const counts = shopCountsForEnhance(s.enhance);
-  const bases = Object.keys(shopCatalog.items).filter(k => shopCatalog.items[k].slot === s.slot && (s.showMaterials || !shopCatalog.items[k].material) && (s.showLegends || !shopCatalog.items[k].legend))
-    .sort((a, b) => (shopCatalog.items[a].kindName + shopCatalog.items[a].n).localeCompare(shopCatalog.items[b].kindName + shopCatalog.items[b].n, 'zh'));
-  // Lazy-loaded/clone/test states may carry a legendary base while the toggle
-  // is off; keep the current base rather than silently resetting the form.
-  if (shopCatalog.items[s.base] && shopCatalog.items[s.base].slot === s.slot && !bases.includes(s.base)) bases.unshift(s.base);
+  let bases;
+  if (isWings) {
+    bases = Object.keys(shopCatalog.wings || {}).sort((a, b) => String(shopCatalog.wings[a].n || a).localeCompare(String(shopCatalog.wings[b].n || b), 'zh'));
+  } else {
+    bases = Object.keys(shopCatalog.items).filter(k => shopCatalog.items[k].slot === s.slot && (s.showMaterials || !shopCatalog.items[k].material) && (s.showLegends || !shopCatalog.items[k].legend));
+    if (s.showArtifacts && s.slot === 'weapon') {
+      for (const [key, item] of Object.entries(shopCatalog.artifacts || {})) {
+        if (item.slot === s.slot && !bases.includes(key)) bases.push(key);
+      }
+    }
+    bases.sort((a, b) => {
+      const ai = shopItem(a) || {}, bi = shopItem(b) || {};
+      return ((ai.kindName || '') + (ai.n || '')).localeCompare((bi.kindName || '') + (bi.n || ''), 'zh');
+    });
+  }
+  // Lazy-loaded/clone/test states may carry a base while its toggle is off;
+  // keep the current base rather than silently resetting the form.
+  const currentItem = shopItem(s.base);
+  if (currentItem && currentItem.slot === s.slot && !bases.includes(s.base)) bases.unshift(s.base);
   if (!bases.includes(s.base)) s.base = bases[0] || '';
   const looks = Object.entries(shopCatalog.looks).filter(([k, v]) => v.host === s.base);
   if (s.look && !looks.some(([k]) => k === s.look)) s.look = '';
@@ -1213,14 +1463,16 @@ function shopRenderCreate() {
     const apex = shopCatalog.apex[s.apex];
     if (!apex || !shopApexAllowedForCreate(apex, s, weaponContext)) {
       s.apex = '';
+      s.crest10 = '';
       shopCreatePreview = null;
     }
   }
+  if (s.crest10 && !s.apex) s.crest10 = '';
   const runes = shopSave.spire.runes.slice().sort((a, b) => (b.grade - a.grade) || (a.uid - b.uid));
   const gearList = shopSave.spire.gear.slice().sort((a, b) => b.uid - a.uid);
   const rollMin = shopRollMin(), rollMax = shopRollMax();
-  const socketMax = shopSocketCountMax();
-  const maxEnhance = shopMaxEnhance();
+  const maxPlaces = shopGearMaxPlacesFor(s.base);
+  const openPlaces = Math.max(0, maxPlaces - (s.broken || 0));
   const maxLines = shopMaxLines();
   const elements = shopElementNames();
   let lineRows = '';
@@ -1240,13 +1492,17 @@ function shopRenderCreate() {
       '</div>';
   }
   let socketRows = '';
-  for (let i = 0; i < counts.sockets; i++) {
+  for (let i = 0; i < s.holes; i++) {
     const val = s.sockets[i] || 0;
-    socketRows += '<div class="formRow shopSocketRow"><label>符文孔 ' + (i + 1) + '</label><select onchange="shopCreateSocket(' + i + ',this.value)"><option value="0">不镶</option>' +
-      runes.map(r => '<option value="' + r.uid + '"' + (val === r.uid ? ' selected' : '') + '>' + esc(shopRuneLabel(r)) + '</option>').join('') + '</select></div>';
+    const label = val ? shopBdCreateSocketLabel(s, i) : '';
+    socketRows += '<div class="formRow shopSocketRow"><label>符文孔 ' + (i + 1) + '</label>' +
+      '<div class="bdSocketPick"><button type="button" class="perfectRunePick" onclick="shopOpenRuneDrawer(\'createSocket\',' + i + ')">' +
+      '<span>' + (val ? esc(label) : '选择符文…') + '</span><span class="hint">' + (val ? '点击更换' : '搜索 / 筛选') + '</span></button>' +
+      (val ? '<button type="button" class="bdSmallBtn" onclick="shopCreateSocket(' + i + ',0)">不镶</button>' : '') +
+      '</div></div>';
   }
   const showApex = s.enhance >= shopApexMinEnhance();
-  const showCrest10 = s.enhance === shopCrest10MinEnhance();
+  const showCrest10 = s.enhance === shopCrest10MinEnhance() && !!s.apex;
   const lineSection = counts.lines
     ? '<h2>词条</h2>' + lineRows +
       '<div class="hint">roll 范围 ' + esc(rollMin) + '-' + esc(rollMax) + '；数值会随品质成长。相同词条可重复；游戏里唯一的互斥词条是 sp_element（只能用于武器且最多一条），其他词条没有互斥。</div>' +
@@ -1254,25 +1510,52 @@ function shopRenderCreate() {
         ? '。远程/蓄力限制词条按此筛选；蓄力类还要求该武器有对应蓄力招式，具体招式以游戏内为准。'
         : '。') + '</div>'
     : '';
-  const socketSection = counts.sockets
-    ? '<h2>符文孔（从现有符文克隆，不改动原符文）</h2>' + socketRows + '<div class="hint">需要全新符文？<button onclick="shopSwitch(\'runes\')">去符文工坊新建</button>，写入并刷新后即可在本页符文孔中选择。</div>'
-    : '';
+  const socketSection = '<h2>符文孔（克隆已有 / 目录新建可自定义）</h2>' + socketRows + '<div class="hint">' +
+    (s.holes > 0 ? '每个已开孔位可镶一枚符文；' : '当前没有已开孔位。可在上方「已开孔位」中增加（受可开孔上限和破损影响）。') +
+    '打开「选择符文」后，可把来源切到「符文目录（新建 / 自定义）」，直接设置新符文的品质、额外纹章、效果；不必先去符文工坊。</div>';
   const apexOptions = '<option value="">无</option>' + Object.entries(shopCatalog.apex).filter(([id, a]) => shopApexAllowedForCreate(a, s, weaponContext)).map(([id, a]) =>
     '<option value="' + id + '"' + (s.apex === id ? ' selected' : '') + '>' + esc(a.text.replaceAll('{0}', String(a.min))) + ' · ' + id + '</option>').join('');
   const crestOptions = '<option value="">无</option>' + shopCatalog.crestOrder.map(id =>
     '<option value="' + id + '"' + (s.crest10 === id ? ' selected' : '') + '>' + esc(shopCrestName(id)) + '</option>').join('');
-  const baseOptions = bases.map(k => '<option value="' + k + '"' + (s.base === k ? ' selected' : '') + '>' + esc(shopCatalog.items[k].n) + (shopCatalog.items[k].material ? ' · ' + esc(shopCatalog.items[k].kindName) : '') + '</option>').join('');
+  const holeOptions = Array.from({length: openPlaces + 1}, (_, i) =>
+    '<option value="' + i + '"' + (s.holes === i ? ' selected' : '') + '>' + i + '</option>').join('');
+  const brokenOptions = Array.from({length: maxPlaces + 1}, (_, i) =>
+    '<option value="' + i + '"' + (s.broken === i ? ' selected' : '') + '>' + i + '</option>').join('');
+  const setOptions = '<option value="">无</option>' + Object.values(shopCatalog.sets || {}).filter(info => !(info.slots || []).length || info.slots.includes(s.slot)).map(info =>
+    '<option value="' + shopAttr(info.id) + '"' + (s.set === info.id ? ' selected' : '') + '>' + esc(info.n) + '</option>').join('');
+  const slotChoices = shopSlotIds().slice();
+  if (shopCatalog.wings && Object.keys(shopCatalog.wings).length && !slotChoices.includes('wings')) slotChoices.push('wings');
+  const gradeChoices = isWings ? [shopCatalog.spire.grades[3]].filter(Boolean) : shopCatalog.spire.grades;
+  const baseOptions = bases.map(k => {
+    const bi = shopItem(k) || {};
+    const suffix = isWings || shopIsArtifactBase(k) ? ' · ' + (isWings ? '尾翼' : '神器') : (bi.material ? ' · ' + esc(bi.kindName || '') : '');
+    return '<option value="' + k + '"' + (s.base === k ? ' selected' : '') + '>' + esc(bi.n || k) + suffix + '</option>';
+  }).join('');
   const lookOptions = '<option value="">无外观</option>' + looks.map(([k, v]) => '<option value="' + k + '"' + (s.look === k ? ' selected' : '') + '>' + esc(v.n) + '</option>').join('');
   const cloneOptions = '<option value="">从现有装备克隆…</option>' + gearList.map(g => '<option value="' + g.uid + '"' + (s.sourceUid === g.uid ? ' selected' : '') + '>' + esc(shopGearTitle(g)) + ' #' + g.uid + ' +' + g.enhance + '</option>').join('');
-  body.innerHTML = '<div class="shopCard"><div class="hint">装备工坊 · 新建一件高塔装备（写入仓库，不自动装备）</div>' +
+  const previewWarnings = shopCreatePreview && typeof shopBdGameWarningsForSpec === 'function'
+    ? shopBdWarningsHtml(shopBdGameWarningsForSpec(shopCreatePreview))
+    : '';
+  body.innerHTML = '<div class="shopCard"><div class="hint">装备工坊 · ' + (editUid ? '编辑已穿装备 #' + editUid + '（UID 不变，不新增装备）' : '新建一件高塔装备（写入仓库，不自动装备）') + '</div>' +
+    (editUid ? '<div class="shopActions"><button type="button" onclick="shopBdExitEdit()">取消编辑，返回当前BD</button></div>' : '') +
     '<div class="formRow"><label>从现有装备克隆</label><select onchange="if(this.value)shopCreateClone(Number(this.value))">' + cloneOptions + '</select></div>' +
-    '<div class="formRow"><label>部位</label><select onchange="shopCreateChange(\'slot\',this.value)">' + shopSlotIds().map(x => '<option value="' + x + '"' + (s.slot === x ? ' selected' : '') + '>' + esc(shopSlotName(x)) + '</option>').join('') + '</select></div>' +
-    '<div class="formRow"><label>底材 <input type="checkbox" ' + (s.showMaterials ? 'checked' : '') + ' onchange="shopCreateChange(\'showMaterials\',this.checked)"> 显示材质变体 <input type="checkbox" ' + (s.showLegends ? 'checked' : '') + ' onchange="shopCreateChange(\'showLegends\',this.checked)"> 显示传说底材</label><select onchange="shopCreateChange(\'base\',this.value)">' + baseOptions + '</select></div>' +
+    '<div class="formRow"><label>部位</label><select onchange="shopCreateChange(\'slot\',this.value)">' + slotChoices.map(x => '<option value="' + x + '"' + (s.slot === x ? ' selected' : '') + '>' + esc(shopSlotName(x)) + '</option>').join('') + '</select></div>' +
+    '<div class="formRow"><label for="shopCreateBase">底材</label><div class="shopBaseField"><select id="shopCreateBase" onchange="shopCreateChange(\'base\',this.value)">' + baseOptions + '</select>' +
+      '<div class="shopCheckRow">' +
+        '<label><input type="checkbox" ' + (s.showMaterials ? 'checked' : '') + ' onchange="shopCreateChange(\'showMaterials\',this.checked)"> 显示材质变体</label>' +
+        '<label><input type="checkbox" ' + (s.showLegends ? 'checked' : '') + ' onchange="shopCreateChange(\'showLegends\',this.checked)"> 显示传说底材</label>' +
+        (!isWings ? '<label><input type="checkbox" ' + (s.showArtifacts ? 'checked' : '') + ' onchange="shopCreateChange(\'showArtifacts\',this.checked)"> 显示神器底材</label>' : '') +
+      '</div></div></div>' +
     '<div class="hint">底材特性：' + esc((shopItem(s.base) || {}).trait || '无') + '；类型：' + esc((shopItem(s.base) || {}).kindName || '') + '</div>' +
-    '<div class="formRow"><label>品质</label><select onchange="shopCreateChange(\'grade\',Number(this.value))">' + shopCatalog.spire.grades.map(g => '<option value="' + g.id + '"' + (s.grade === g.id ? ' selected' : '') + '>' + esc(g.n) + '</option>').join('') + '</select></div>' +
-    '<div class="formRow"><label>强化 +</label><select onchange="shopCreateChange(\'enhance\',Number(this.value))">' + Array.from({length: maxEnhance + 1}, (_, i) => '<option value="' + i + '"' + (s.enhance === i ? ' selected' : '') + '>' + i + '</option>').join('') + '</select></div>' +
+    '<div class="formRow"><label>品质</label><select onchange="shopCreateChange(\'grade\',Number(this.value))">' + gradeChoices.map(g => '<option value="' + g.id + '"' + (s.grade === g.id ? ' selected' : '') + '>' + esc(g.n) + '</option>').join('') + '</select></div>' +
+    '<div class="formRow"><label>强化 +</label><input type="number" min="0" max="' + maxEnhance + '" step="1" value="' + s.enhance + '" onchange="shopCreateChange(\'enhance\',this.value)"></div>' +
+    '<div class="formRow"><label>已开孔位</label><select onchange="shopCreateChange(\'holes\',this.value)">' + holeOptions + '</select></div>' +
+    '<div class="formRow"><label>破损孔位</label><select onchange="shopCreateChange(\'broken\',this.value)">' + brokenOptions + '</select></div>' +
+    (Object.keys(shopCatalog.sets || {}).length ? '<div class="formRow"><label>阵营套装</label><select onchange="shopCreateChange(\'set\',this.value)">' + setOptions + '</select></div>' : '') +
     '<div class="formRow"><label>外观</label><select onchange="shopCreateChange(\'look\',this.value)">' + lookOptions + '</select></div>' +
-    '<div class="hint">+' + maxEnhance + ' 时 ' + maxLines + ' 条词条 / ' + socketMax + ' 个符文孔；+' + shopApexMinEnhance() + ' 起可选 apex；+' + shopCrest10MinEnhance() + ' 可用纹章十。当前需要 ' + counts.lines + ' 条词条 / ' + counts.sockets + ' 个符文孔。</div>' +
+    (isWings
+      ? '<div class="hint">尾翼固定为史诗品质 +0，无词条、无符文孔、无强化、无 apex / 纹章十，也不能参与 4 槽配装；游戏读档只保留底材、uid、seed 与阵营套装。部分尾翼套装在游戏内打造时漏写 set，这里可以手动补上。</div>'
+      : '<div class="hint">当前品质强化上限 +' + maxEnhance + '（1.2.0 按品质为 +10/+10/+15/+20/+30，神器无上限）；+' + maxLines + ' 时 ' + maxLines + ' 条词条。符文孔上限 ' + maxPlaces + '（可开 ' + openPlaces + '，已开 ' + s.holes + '，破损 ' + s.broken + '）；强化不再赠送符文孔。+' + shopApexMinEnhance() + ' 起可选 apex；+' + shopCrest10MinEnhance() + ' 可用纹章十。当前需要 ' + counts.lines + ' 条词条。阵营套装适用于头盔/护甲/靴子（尾翼需尾翼底材）。</div>') +
     lineSection + socketSection +
     '<h2>特殊</h2>' +
     (showApex ? '<div class="formRow" id="shopCreateApexRow"><label>Apex</label><select onchange="shopCreateChange(\'apex\',this.value)">' + apexOptions + '</select></div>' : '') +
@@ -1282,7 +1565,7 @@ function shopRenderCreate() {
     (showCrest10 ? '<div class="formRow" id="shopCreateCrest10Row"><label>纹章十</label><select onchange="shopCreateChange(\'crest10\',this.value)">' + crestOptions + '</select></div>' : '') +
     '<div class="formRow"><label>自定义名称</label><input maxlength="' + shopNameMax() + '" value="' + shopAttr(s.custom) + '" oninput="shopCreateCustomInput(event,this)" oncompositionend="shopCreateCustom(this.value)"></div>' +
     '<div class="shopActions"><button ' + (shopWriteBlocked() ? 'disabled' : '') + ' onclick="shopCreatePreviewBuild()">预览</button></div>' +
-    (shopCreatePreview ? '<div class="shopCard"><div class="hint">将写入仓库</div><pre>' + esc(JSON.stringify(shopCreatePreview, null, 2)) + '</pre><div class="shopActions"><button ' + (shopWriteBlocked() ? 'disabled' : '') + ' onclick="shopCreateCommit()">确认写入</button> <button onclick="shopCreatePreview=null;shopRender()">取消</button></div></div>' : '') +
+    (shopCreatePreview ? '<div class="shopCard"><div class="hint">' + (editUid ? '将原地修改已穿装备（UID 不变）' : '将写入仓库') + '</div>' + previewWarnings + '<pre>' + esc(JSON.stringify(shopCreatePreview, null, 2)) + '</pre><div class="shopActions"><button ' + (shopWriteBlocked() ? 'disabled' : '') + ' onclick="shopCreateCommit()">确认写入</button> <button onclick="shopCreatePreview=null;shopRender()">取消</button></div></div>' : '') +
     '</div>';
 }
 function shopCreateSpec() {
@@ -1293,15 +1576,43 @@ function shopCreateSpec() {
     if (l.id === 'sp_element') out.element = l.element || 1;
     return out;
   });
-  const sockets = s.sockets.slice(0, counts.sockets).map(x => x || 0);
-  return {
+  const rawSockets = Array.from({length: s.holes || 0}, (_, i) => (s.sockets || [])[i] || 0);
+  const newRuneIndex = {};
+  const newRunes = [];
+  const sockets = rawSockets.map(entry => {
+    if (entry && typeof entry === 'object' && entry.new !== undefined) {
+      const oldIndex = Number(entry.new);
+      if (!Object.prototype.hasOwnProperty.call(newRuneIndex, oldIndex)) {
+        const source = (s.newRunes || [])[oldIndex];
+        if (!source) return 0;
+        newRuneIndex[oldIndex] = newRunes.length;
+        newRunes.push({
+          key: source.key, grade: source.grade || 0,
+          crest: source.crest || '', effect: source.effect || '',
+          effect_crest: source.effect_crest || ''
+        });
+      }
+      return {new: newRuneIndex[oldIndex]};
+    }
+    return entry;
+  });
+  const spec = {
     sourceUid: s.sourceUid || null,
     base: s.base, grade: s.grade, enhance: s.enhance, look: s.look,
-    lines, sockets, apex: s.apex, crest10: s.crest10, custom: s.custom
+    lines, sockets, holes: s.holes || 0, broken: s.broken || 0, set: s.set || '',
+    apex: s.apex, crest10: s.crest10, custom: s.custom
   };
+  if (newRunes.length) spec.runes = newRunes;
+  if (shopCreateEditUid) {
+    spec.uid = shopCreateEditUid;
+    delete spec.sourceUid;
+  }
+  return spec;
 }
 function shopCreatePreviewBuild() {
   const item = shopCreateSpec();
+  const newRunes = Array.isArray(item.runes) ? item.runes : [];
+  delete item.runes;
   const base = shopItem(item.base);
   if (!base) { shopSetNotice('请选择底材。'); return; }
   const counts = shopCountsForEnhance(item.enhance);
@@ -1322,9 +1633,13 @@ function shopCreatePreviewBuild() {
     if (problem) { shopSetNotice(problem + '。'); return; }
   }
   if (item.apex && item.enhance < shopApexMinEnhance()) { shopSetNotice('apex 至少需要 +' + shopApexMinEnhance() + ' 强化。'); return; }
+  if (item.crest10 && !item.apex) { shopSetNotice('纹章十需要同时设置 apex（1.2.0 读档只保留带 apex 的纹章十）。'); return; }
   if (item.crest10 && item.enhance !== shopCrest10MinEnhance()) { shopSetNotice('纹章十需要 +' + shopCrest10MinEnhance() + ' 强化。'); return; }
+  const maxPlaces = shopGearMaxPlacesFor(item.base);
+  if ((item.holes || 0) > Math.max(0, maxPlaces - (item.broken || 0))) { shopSetNotice('已开孔位与破损孔位不能超过可开孔上限 ' + maxPlaces + '。'); return; }
   if (item.look && (shopLook(item.look) || {}).host !== item.base) { shopSetNotice('外观与底材不匹配。'); return; }
   shopCreatePreview = {baseSha256: shopSave.sha256, baseMtimeNs: shopSave.mtimeNs, savePath: shopSave.savePath, gear: [item], equip: false};
+  if (newRunes.length) shopCreatePreview.runes = newRunes;
   shopSetNotice('');
   shopRender();
 }
@@ -1332,6 +1647,15 @@ function shopCreateCommit() {
   if (!shopCreatePreview) return;
   const spec = shopCreatePreview;
   shopCreatePreview = null;
+  const wasEditing = !!shopCreateEditUid;
+  if (wasEditing) {
+    shopCreateEditUid = null;
+    shopCreate = null;
+    shopBdDraft = null;
+    shopBdDraftSha = null;
+    shopBdPreview = null;
+    shopTabName = 'bd';
+  }
   shopRequestApply(spec);
 }
 
@@ -1411,26 +1735,6 @@ function shopRenderRuneWorkshop() {
     return;
   }
   const s = shopEnsureRune();
-  const types = Array.from(new Set(Object.values(shopCatalog.runes).map(r => r.g))).sort((a, b) => a.localeCompare(b, 'zh'));
-  const needle = norm(s.search || '');
-  const filtered = Object.keys(shopCatalog.runes).filter(key => {
-    const r = shopCatalog.runes[key];
-    if (s.type && r.g !== s.type) return false;
-    if (needle && !norm([r.n, key, r.g, (r.a || []).join(' ')].join('|')).includes(needle)) return false;
-    return true;
-  }).sort((a, b) => {
-    const ra = shopCatalog.runes[a], rb = shopCatalog.runes[b];
-    return (ra.g + ra.n).localeCompare(rb.g + rb.n, 'zh');
-  });
-  if (filtered.length && !filtered.includes(s.key)) s.key = filtered[0];
-  const groups = {};
-  for (const key of filtered) {
-    const r = shopCatalog.runes[key];
-    (groups[r.g] = groups[r.g] || []).push(r);
-  }
-  const baseOptions = Object.keys(groups).sort((a, b) => a.localeCompare(b, 'zh')).map(g =>
-    '<optgroup label="' + shopAttr(g) + '">' + groups[g].sort((a, b) => a.n.localeCompare(b.n, 'zh')).map(r =>
-      '<option value="' + r.k + '"' + (s.key === r.k ? ' selected' : '') + '>' + esc(r.n) + ' · ' + esc(r.k) + '</option>').join('') + '</optgroup>').join('');
   const base = shopBaseRune(s.key) || {n: s.key, g: '', a: []};
   const ownCrests = (base.a || []).map(name => shopCrestName(shopCrestToId()[name] || name)).filter(Boolean);
   const crestOptions = shopCatalog.crestOrder.map(id => '<option value="' + id + '"' + (s.crest === id ? ' selected' : '') + '>' + esc(shopCrestName(id)) + '</option>').join('');
@@ -1453,9 +1757,8 @@ function shopRenderRuneWorkshop() {
   const showEffect = s.grade === shopLegendRuneGrade();
   const showEffectCrest = showEffect && s.effect === shopAnyCrestEffect();
   let html = '<div class="shopCard"><div class="hint">符文工坊 · 凭空生成高塔符文（只写入 [spire] runes，不自动镶到装备）</div>' +
-    '<div class="formRow"><label>类型筛选</label><select onchange="shopRuneChange(\'type\',this.value)"><option value="">全部类型</option>' + types.map(t => '<option value="' + shopAttr(t) + '"' + (s.type === t ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select></div>' +
-    '<div class="formRow"><label>搜索</label><input id="shopRuneSearch" type="search" value="' + shopAttr(s.search || '') + '" oninput="shopRuneSearchInput(event,this)" oncompositionend="shopRuneSearch(this.value)" placeholder="名称 / ID / 类型 / 纹章"></div>' +
-    '<div class="formRow"><label>基础符文</label><select onchange="shopRuneChange(\'key\',this.value)">' + baseOptions + '</select></div>' +
+    '<div class="formRow"><label>基础符文</label><button type="button" class="perfectRunePick" onclick="shopOpenRuneDrawer(\'runeWorkshop\')"><span>' +
+      esc(base.n) + ' · ' + esc(base.k) + '</span><span class="hint">' + esc(base.g || '') + ' · 点击搜索 / 筛选</span></button></div>' +
     '<div class="hint">当前：' + esc(base.n) + ' · ' + esc(base.g) + ' · 本体纹章：' + esc(ownCrests.join('、') || '无') + '</div>' +
     '<div class="formRow"><label>品质</label><select onchange="shopRuneChange(\'grade\',Number(this.value))">' + gradeNames.map((name, id) => '<option value="' + id + '"' + (s.grade === id ? ' selected' : '') + '>' + esc(name) + '</option>').join('') + '</select></div>' +
     (showExtraCrest ? '<div class="formRow" id="shopRuneCrestRow"><label>额外纹章</label><select onchange="shopRuneChange(\'crest\',this.value)">' + crestOptions + '</select></div>' : '') +
@@ -1532,6 +1835,20 @@ function shopBuildEnsureState() {
       shopBuildCrestTargets[id] = n;
     }
   }
+  const setDefs = shopBuildSetDefs();
+  if (shopBuildSetTarget && !setDefs[shopBuildSetTarget]) {
+    shopBuildSetTarget = '';
+    shopBuildSetTier = 0;
+  }
+  if (shopBuildSetTarget) {
+    const tiers = shopBuildSetTierList(setDefs[shopBuildSetTarget]);
+    if (!tiers.includes(Number(shopBuildSetTier))) {
+      shopBuildSetTier = tiers.includes(4) ? 4 : (tiers[tiers.length - 1] || 0);
+    }
+  } else {
+    shopBuildSetTier = 0;
+  }
+  if (shopBuildWingBase && !(shopCatalog.wings || {})[shopBuildWingBase]) shopBuildWingBase = '';
 }
 function shopBuildComboMissing(combo, counts) {
   const req = shopComboReq(combo);
@@ -1574,6 +1891,23 @@ function shopBuildCrestProgress(tiers, count, cap) {
   for (const tier of tiers) if (value >= tier) score += 8;
   return score;
 }
+function shopBuildWeaponClass() {
+  const gear = shopCurrentGear('weapon');
+  const item = gear ? shopItem(gear.base) : null;
+  if (!item) return '';
+  const spire = shopCatalog.spire || {};
+  const classes = spire.weaponClasses || {};
+  if (classes[item.kind]) return classes[item.kind];
+  return (spire.rangedKinds || []).includes(item.kind) ? 'ranged' : 'melee';
+}
+function shopBuildRuneFitsWeapon(key) {
+  const rune = shopCatalog.runes && shopCatalog.runes[key];
+  if (!rune) return false;
+  const fits = rune.fits || 'all';
+  if (fits === 'all') return true;
+  const weaponClass = shopBuildWeaponClass();
+  return !!weaponClass && fits === weaponClass;
+}
 function shopBuildRecommendedBaseKeys(req, initialCounts, count, initialKeys) {
   const candidates = [];
   const usedNames = new Set();
@@ -1582,12 +1916,16 @@ function shopBuildRecommendedBaseKeys(req, initialCounts, count, initialKeys) {
     usedNames.add((rune && rune.n) || key);
   }
   for (const key of Object.keys(shopCatalog.runes || {})) {
+    // Auto recommendation must respect gem_catalog fits against the actual
+    // equipped weapon class.  Manually locked runes / overrides remain the
+    // user's explicit choice and are warned about separately.
+    if (!shopBuildRuneFitsWeapon(key)) continue;
     const crests = shopBaseRuneCrests(key);
     if (!crests.length) continue;
     const freq = {};
     for (const id of crests) freq[id] = (freq[id] || 0) + 1;
     const rune = shopCatalog.runes[key];
-    candidates.push({key, name: (rune && rune.n) || key, entries: Object.entries(freq).map(([id, n]) => ({id, n: Number(n)}))});
+    candidates.push({key, name: (rune && rune.n) || key, multiplier: !!(rune && (rune.type === 'multiplier' || rune.g === '倍率符文')), entries: Object.entries(freq).map(([id, n]) => ({id, n: Number(n)}))});
   }
   const ids = shopBuildCrestOrder();
   const caps = {}, tiers = {};
@@ -1600,6 +1938,11 @@ function shopBuildRecommendedBaseKeys(req, initialCounts, count, initialKeys) {
   for (const id of ids) work[id] = 0;
   for (const [id, n] of Object.entries(initialCounts || {})) work[id] = Number(n) || 0;
   const picked = [];
+  // Prefer up to two multiplier runes per 14-slot recommendation (after the
+  // crest target is still fully satisfied); don't turn every free slot into
+  // an arbitrary multiplier just because we have no 1.2.0 damage model.
+  const MAX_MULTIPLIER_PICKS = 2;
+  let multiplierPicks = 0;
   for (let i = 0; i < count; i++) {
     let freeTarget = null, freeTargetScore = -1, freeTargetUtility = -Infinity;
     let anyTarget = null, anyTargetScore = -1, anyTargetUtility = -Infinity;
@@ -1622,6 +1965,10 @@ function shopBuildRecommendedBaseKeys(req, initialCounts, count, initialKeys) {
         utility += shopBuildCrestProgress(tiers[entry.id] || shopBuildCrestTiers(entry.id), before + entry.n, caps[entry.id] || 6) -
           shopBuildCrestProgress(tiers[entry.id] || shopBuildCrestTiers(entry.id), before, caps[entry.id] || 6);
       }
+      // 1.2.0 multiplier runes are damage amps rather than crest payoffs; when
+      // a slot is free (or two picks tie on crests) prefer them over an equal
+      // non-multiplier choice.  Target score is still the primary criterion.
+      if (candidate.multiplier && multiplierPicks < MAX_MULTIPLIER_PICKS) utility += 1000;
       const unused = !usedNames.has(candidate.name);
       if (unused) {
         if (targetScore > 0 && (targetScore > freeTargetScore || (targetScore === freeTargetScore && utility > freeTargetUtility))) {
@@ -1646,6 +1993,7 @@ function shopBuildRecommendedBaseKeys(req, initialCounts, count, initialKeys) {
     }
     const best = freeTarget || anyTarget || freeBest || anyBest;
     if (!best) break;
+    if (best.multiplier) multiplierPicks += 1;
     picked.push(best.key);
     usedNames.add(best.name);
     for (const entry of best.entries) work[entry.id] = (work[entry.id] || 0) + entry.n;
@@ -1718,23 +2066,242 @@ function shopStrongLines(gear) {
   }
   return lines.slice(0, maxLines);
 }
+/* ---------- one-click build 1.2.0 helpers ----------
+ * Per-piece sockets: artifact weapons use artifactSocketMax (5), plain gear
+ * plainSocketMax (3), wings 0 — the old flat shopSocketCountMax() (3)
+ * truncated artifact weapons.  Wings stay out of the four `equip` gear
+ * specs (save_engine requires exactly weapon/head/body/boots); equip=true
+ * builds the new loadout from the old one, so `spire.loadout.wings` is
+ * preserved, and the build overview/preview/plan text list the kept wing. */
+
+function shopBuildWingGear() {
+  if (!shopSave || !shopSave.ok || !shopSave.spire) return null;
+  const uid = shopSave.spire.loadout && shopSave.spire.loadout.wings;
+  if (!uid) return null;
+  return (shopSave.spire.gear || []).find(g => g && g.uid === uid) || null;
+}
+function shopBuildWingUid() {
+  if (!shopSave || !shopSave.ok || !shopSave.spire) return 0;
+  return Number((shopSave.spire.loadout && shopSave.spire.loadout.wings) || 0) || 0;
+}
+function shopBuildGearSocketMax(gear) {
+  if (!gear || !gear.base) return 0;
+  if (shopIsWingsBase(gear.base)) return 0;
+  return shopGearMaxPlacesFor(gear.base);
+}
+function shopBuildSlotSocketMax(slot) {
+  if (slot === 'wings') return 0;
+  const gear = shopCurrentGear(slot);
+  if (gear) return shopBuildGearSocketMax(gear);
+  return shopRuleNumber('plainSocketMax', 3);
+}
+function shopBuildSlotLayout() {
+  const slots = shopSlotIds();
+  let offset = 0;
+  const rows = slots.map(slot => {
+    const socketMax = shopBuildSlotSocketMax(slot);
+    const row = {slot, socketMax, offset};
+    offset += socketMax;
+    return row;
+  });
+  return {slots, rows, runeCount: offset};
+}
+function shopBuildRuneSlotIndex(index) {
+  const layout = shopBuildSlotLayout();
+  const i = Number(index);
+  if (!Number.isInteger(i) || i < 0) return null;
+  for (const row of layout.rows) {
+    if (i >= row.offset && i < row.offset + row.socketMax) {
+      return {slot: row.slot, position: i - row.offset, socketMax: row.socketMax, offset: row.offset};
+    }
+  }
+  return null;
+}
+function shopBuildCurrentGearAll() {
+  const list = shopLoadoutGearList();
+  const wing = shopBuildWingGear();
+  if (wing) list.push(wing);
+  return list;
+}
+
+/* Read-only 2/3/4-piece faction set display.  Tier thresholds and effect
+ * text come from catalog.gearExtras.sets (never hard-coded); this is a
+ * shallow count/threshold summary and deliberately does no DPS maths. */
+function shopBuildSetDefs() {
+  const extras = shopCatalog && shopCatalog.gearExtras && shopCatalog.gearExtras.sets;
+  if (extras && Object.keys(extras).length) return extras;
+  return (shopCatalog && shopCatalog.sets) || {};
+}
+function shopBuildSetName(id) {
+  const def = shopBuildSetDefs()[id];
+  return (def && def.n) || id || '';
+}
+function shopBuildSetTierList(def) {
+  const raw = def && def.tiers;
+  let tiers = [];
+  if (Array.isArray(raw)) tiers = raw.map(t => Number(t && t.tier !== undefined ? t.tier : t));
+  else if (raw && typeof raw === 'object') tiers = Object.keys(raw).map(Number);
+  return Array.from(new Set(tiers.filter(n => Number.isFinite(n) && n > 0))).sort((a, b) => a - b);
+}
+function shopBuildSetTierText(def, tier) {
+  const raw = def && def.tiers;
+  if (Array.isArray(raw)) {
+    const entry = raw.find(t => Number(t && t.tier !== undefined ? t.tier : t) === Number(tier));
+    return (entry && entry.text) || '';
+  }
+  if (raw && typeof raw === 'object') {
+    const entry = raw[String(tier)] || raw[tier];
+    if (entry && typeof entry === 'object') return entry.text || '';
+    if (typeof entry === 'string') return entry;
+  }
+  return '';
+}
+function shopBuildSetCounts(gearList) {
+  const defs = shopBuildSetDefs();
+  const counts = {};
+  for (const gear of gearList || []) {
+    if (!gear || !gear.set) continue;
+    const def = defs[gear.set];
+    if (!def) continue;
+    const item = shopItem(gear.base);
+    const slot = item ? item.slot : (gear.slot || '');
+    const allowed = Array.isArray(def.slots) ? def.slots : [];
+    if (allowed.length && !allowed.includes(slot)) continue;
+    counts[gear.set] = (counts[gear.set] || 0) + 1;
+  }
+  return counts;
+}
+function shopBuildSetSummary(gearList) {
+  const defs = shopBuildSetDefs();
+  const counts = shopBuildSetCounts(gearList);
+  const rows = [];
+  for (const id of Object.keys(defs)) {
+    const def = defs[id] || {};
+    const count = counts[id] || 0;
+    const tiers = shopBuildSetTierList(def);
+    const active = tiers.filter(t => count >= t).map(t => ({tier: t, text: shopBuildSetTierText(def, t)}));
+    const next = tiers.find(t => count < t) || 0;
+    rows.push({
+      id, name: def.n || id, count, tiers, active, next,
+      nextGap: next ? next - count : 0,
+      nextText: next ? shopBuildSetTierText(def, next) : '',
+      maxTier: tiers.length ? tiers[tiers.length - 1] : 0,
+      slots: Array.isArray(def.slots) ? def.slots : []
+    });
+  }
+  return rows;
+}
+function shopBuildSetSummaryHtml(gearList, opts) {
+  const options = opts || {};
+  const rows = shopBuildSetSummary(gearList);
+  const used = rows.filter(row => row.count > 0);
+  const unused = rows.filter(row => row.count === 0);
+  const compare = options.compareCounts || null;
+  let html = '';
+  if (!used.length) html += '<div class="hint">' + esc(options.emptyText || '当前没有阵营套装部件，2/3/4 件效果均未激活。') + '</div>';
+  for (const row of used) {
+    const previous = compare ? (compare[row.id] || 0) : null;
+    const hit = row.active.length ? '已生效 ' + row.active.map(t => t.tier + ' 件档').join(' / ') : '未达 2 件档';
+    html += '<div class="lineText" style="margin-top:6px"><span class="pill">' + esc(row.name) + '</span> <b>' + row.count + ' 件</b> · ' + esc(hit) +
+      (previous !== null && previous !== row.count ? ' · 当前 ' + previous + ' 件 → 目标 ' + row.count + ' 件' : '') + '</div>';
+    for (const tier of row.active) {
+      html += '<div class="lineText"><span class="pill">' + tier.tier + ' 件</span> ' + esc(tier.text || '（该档暂无文本）') + '</div>';
+    }
+    html += row.next
+      ? '<div class="hint">下一档 ' + row.next + ' 件（差 ' + row.nextGap + ' 件）：' + esc(row.nextText || '（该档暂无文本）') + '</div>'
+      : '<div class="hint">已达最高档（' + row.maxTier + ' 件）。</div>';
+  }
+  if (unused.length) {
+    html += '<div class="hint">未装备的套装：' + esc(unused.map(row => row.name + '（' + row.tiers.join('/') + ' 件）').join('、')) + '</div>';
+  }
+  return html;
+}
+function shopBuildSetTargetSpec() {
+  const defs = shopBuildSetDefs();
+  const id = shopBuildSetTarget;
+  if (!id || !defs[id]) return null;
+  const def = defs[id];
+  const tiers = shopBuildSetTierList(def);
+  let tier = Number(shopBuildSetTier);
+  if (!tiers.includes(tier)) tier = tiers.includes(4) ? 4 : (tiers[tiers.length - 1] || 0);
+  return {
+    id, name: def.n || id, tier, tiers,
+    slots: Array.isArray(def.slots) && def.slots.length ? def.slots.slice() : shopSlotIds()
+  };
+}
+function shopBuildWingPlan() {
+  /* Returns the planned wing plus any gear spec needed to install/edit it.
+   * - no new base: keep the worn wing; if a target set is selected, the wing's
+   *   `set` is changed in place (same uid/base, no extra wing generated);
+   * - new base: append one new epic +0 / 0-socket wing with the target set. */
+  const target = shopBuildSetTargetSpec();
+  const base = shopBuildWingBase && (shopCatalog.wings || {})[shopBuildWingBase] ? shopBuildWingBase : '';
+  if (base) {
+    const newWing = {
+      base, grade: 3, enhance: 0, look: '', lines: [], sockets: [], holes: 0, broken: 0,
+      apex: '', crest10: '', set: target ? target.id : '', custom: ''
+    };
+    return {newWing, setWing: null, wing: newWing, wingUid: 0, wingNew: true};
+  }
+  const current = shopBuildWingGear();
+  if (target && current) {
+    if ((current.set || '') !== target.id) {
+      const setWing = {
+        uid: current.uid, base: current.base, grade: current.grade, enhance: 0, look: '',
+        lines: [], sockets: [], holes: 0, broken: 0, apex: '', crest10: '',
+        set: target.id, custom: current.custom || ''
+      };
+      return {newWing: null, setWing, wing: Object.assign({}, current, {set: target.id}), wingUid: current.uid, wingNew: false};
+    }
+    return {newWing: null, setWing: null, wing: current, wingUid: current.uid, wingNew: false};
+  }
+  return {newWing: null, setWing: null, wing: current, wingUid: shopBuildWingUid(), wingNew: false};
+}
+function shopBuildPlanGearAll(plan) {
+  const raw = (plan && plan.spec && Array.isArray(plan.spec.gear)) ? plan.spec.gear : [];
+  // A generated wing lives in spec.gear too; keep exactly one copy by
+  // dropping wing entries from the main list and using plan.wing below.
+  const list = raw.filter(g => (shopItem(g.base) || {}).slot !== 'wings');
+  if (plan && plan.wing) list.push(plan.wing);
+  return list;
+}
+function shopBuildWingLabel(wing, wingUid) {
+  if (wing) {
+    return (wing.uid ? '#' + wing.uid + ' ' : '新建 ') + shopGearTitle(wing) + ' · ' + shopGradeName(wing.grade) + ' · +' + wing.enhance +
+      (wing.set ? ' · 套装 ' + shopBuildSetName(wing.set) : '');
+  }
+  if (wingUid) return '#' + wingUid + '（存档中找不到这件尾翼；写入保留原值）';
+  return '未装备（写入不改动尾翼槽）';
+}
+
 function shopBuildCurrentSpec() {
   const gears = shopLoadoutGearList();
   const slots = shopSlotIds();
-  const socketMax = shopSocketCountMax();
   if (gears.length !== slots.length) {
     shopSetNotice('当前高塔配装不完整（需要' + slots.map(shopSlotName).join('、') + '各一件）。');
     return null;
   }
   const weapon = shopCurrentGear('weapon');
-  const buildGear = gears.map(g => ({
-    sourceUid: g.uid,
-    base: g.base, look: g.look || '', grade: shopMaxGrade(), enhance: shopMaxEnhance(),
-    lines: shopStrongLines(g),
-    sockets: Array.from({length: socketMax}, (_, i) => (g.sockets || [])[i] || 0),
-    apex: g.apex ? g.apex.id : '', crest10: g.crest10 || '', forging: g.forging || 0,
-    custom: g.custom || ''
-  }));
+  const grade = shopMaxGrade();
+  const buildGear = gears.map(g => {
+    // 1.2.0: use the base's printed cap for the legendary target (30 for
+    // normal gear, 30 as a practical target for artifacts instead of the 999
+    // sentinel).  A crest10 must stay at +10 per the game's crest rule.
+    const cap = shopEnhanceCapFor(grade, g.base);
+    const enhance = g.crest10 ? Math.min(cap, shopCrest10MinEnhance()) : Math.min(cap, 30);
+    // Per-piece socket count: artifact weapons keep all 5 sockets, plain
+    // gear 3, wings 0.  Existing runes fill the sockets in order; missing
+    // sockets become 0 (empty) so holes still match the base's maximum.
+    const socketMax = shopBuildGearSocketMax(g);
+    return {
+      sourceUid: g.uid,
+      base: g.base, look: g.look || '', grade, enhance,
+      lines: shopStrongLines(g),
+      sockets: Array.from({length: socketMax}, (_, i) => (g.sockets || [])[i] || 0),
+      apex: g.apex ? g.apex.id : '', crest10: g.crest10 || '', forging: g.forging || 0,
+      set: g.set || '', custom: g.custom || ''
+    };
+  });
   return {gears, weapon, buildGear};
 }
 function shopBaseRune(key) {
@@ -1753,7 +2320,7 @@ function shopBaseRuneCrests(key) {
 }
 function shopCurrentRuneBaseKeys() {
   const keys = [];
-  const total = shopSlotIds().length * shopSocketCountMax();
+  const total = shopBuildSlotLayout().runeCount;
   for (const gear of shopLoadoutGearList()) {
     for (const uid of gear.sockets || []) {
       if (!uid) continue;
@@ -1839,28 +2406,31 @@ function shopBuildBaseOverridesReset() {
   shopBuildBasePicker = null;
   shopBuildBasePickerFilter = '';
   shopBuildBasePickerGroup = '';
+  shopBuildBasePickerCrest = '';
+  shopBuildBasePickerSort = 'name';
   shopBuildBaseRunePickerWatchStop();
 }
 function shopBuildEnsureBaseOverrides() {
   if (!shopCatalog || !shopCatalog.runes) return;
   const slots = shopSlotIds();
-  const socketMax = shopSocketCountMax();
   for (const mark of Object.keys(shopBuildBaseOverrides)) {
     const split = mark.lastIndexOf(':');
     const slot = split >= 0 ? mark.slice(0, split) : '';
     const freeIndex = Number(split >= 0 ? mark.slice(split + 1) : '');
-    const room = Math.max(0, socketMax - shopBuildRuneReqFor(slot).length);
+    const room = Math.max(0, shopBuildSlotSocketMax(slot) - shopBuildRuneReqFor(slot).length);
     const key = shopBuildBaseOverrides[mark];
     if (!slots.includes(slot) || !Number.isInteger(freeIndex) || freeIndex < 0 || freeIndex >= room || !shopCatalog.runes[key]) {
       delete shopBuildBaseOverrides[mark];
     }
   }
   if (shopBuildBasePicker) {
-    const room = Math.max(0, socketMax - shopBuildRuneReqFor(shopBuildBasePicker.slot).length);
+    const room = Math.max(0, shopBuildSlotSocketMax(shopBuildBasePicker.slot) - shopBuildRuneReqFor(shopBuildBasePicker.slot).length);
     if (!slots.includes(shopBuildBasePicker.slot) || shopBuildBasePicker.freeIndex < 0 || shopBuildBasePicker.freeIndex >= room) {
       shopBuildBasePicker = null;
       shopBuildBasePickerFilter = '';
       shopBuildBasePickerGroup = '';
+      shopBuildBasePickerCrest = '';
+      shopBuildBasePickerSort = 'name';
       shopBuildBaseRunePickerWatchStop();
     }
   }
@@ -1871,11 +2441,11 @@ function shopBuildRuneReqFor(slot) {
 }
 function shopBuildEnsureRuneReq() {
   const slots = shopSlotIds();
-  const max = shopSocketCountMax();
   if (!shopBuildRuneReq || typeof shopBuildRuneReq !== 'object') shopBuildRuneReq = {};
   for (const slot of slots) {
     const list = shopBuildRuneReq[slot];
     if (!Array.isArray(list)) { delete shopBuildRuneReq[slot]; continue; }
+    const max = shopBuildSlotSocketMax(slot);
     const next = list.filter(key => shopCatalog && shopCatalog.runes && shopCatalog.runes[key]).slice(0, max);
     if (next.length) shopBuildRuneReq[slot] = next;
     else delete shopBuildRuneReq[slot];
@@ -1885,20 +2455,22 @@ function shopBuildEnsureRuneReq() {
     shopBuildRunePickerSlot = '';
     shopBuildRunePickerFilter = '';
     shopBuildRunePickerGroup = '';
+    shopBuildRunePickerCrest = '';
+    shopBuildRunePickerSort = 'name';
   }
 }
 function shopBuildTargetBaseKeys(req) {
-  const slots = shopSlotIds();
-  const socketMax = shopSocketCountMax();
-  const total = slots.length * socketMax;
+  const layout = shopBuildSlotLayout();
+  const total = layout.runeCount;
   const current = shopCurrentRuneBaseKeys();
   shopBuildEnsureBaseOverrides();
   const required = {};
   const requiredCounts = {};
   let requiredTotal = 0;
   const initialKeys = [];
-  for (const slot of slots) {
-    const list = shopBuildRuneReqFor(slot).slice(0, socketMax);
+  for (const row of layout.rows) {
+    const slot = row.slot;
+    const list = shopBuildRuneReqFor(slot).slice(0, row.socketMax);
     required[slot] = list;
     requiredTotal += list.length;
     for (const key of list) {
@@ -1909,8 +2481,9 @@ function shopBuildTargetBaseKeys(req) {
   const initialCounts = Object.assign({}, requiredCounts);
   const overrides = {};
   let overrideCount = 0;
-  for (const slot of slots) {
-    const room = Math.max(0, socketMax - (required[slot] || []).length);
+  for (const row of layout.rows) {
+    const slot = row.slot;
+    const room = Math.max(0, row.socketMax - (required[slot] || []).length);
     for (let fi = 0; fi < room; fi++) {
       const key = shopBuildBaseOverrideFor(slot, fi);
       if (!key) continue;
@@ -1927,11 +2500,13 @@ function shopBuildTargetBaseKeys(req) {
   }
   const keys = [];
   let recommendedIndex = 0;
-  for (let gi = 0; gi < slots.length; gi++) {
-    const slot = slots[gi];
+  for (let gi = 0; gi < layout.rows.length; gi++) {
+    const row = layout.rows[gi];
+    const slot = row.slot;
+    const socketMax = row.socketMax;
     const reqList = required[slot] || [];
     const room = socketMax - reqList.length;
-    const gearCurrent = current.slice(gi * socketMax, gi * socketMax + socketMax);
+    const gearCurrent = current.slice(row.offset, row.offset + socketMax);
     const freeCurrent = [];
     {
       const remaining = gearCurrent.slice();
@@ -1954,7 +2529,7 @@ function shopBuildTargetBaseKeys(req) {
       }
     }
     while (gearKeys.length < socketMax) {
-      const key = current[gi * socketMax + gearKeys.length];
+      const key = current[row.offset + gearKeys.length];
       if (!key) break;
       gearKeys.push(key);
     }
@@ -1980,9 +2555,9 @@ function shopBuildTargetPlan() {
   if (!Object.keys(req).length) { shopSetNotice('请先选择目标共鸣或纹章数目标。'); return null; }
   const base = shopBuildCurrentSpec();
   if (!base) return null;
+  const layout = shopBuildSlotLayout();
   const gearCount = shopSlotIds().length;
-  const socketMax = shopSocketCountMax();
-  const runeCount = gearCount * socketMax;
+  const runeCount = layout.runeCount;
   const baseKeys = shopBuildTargetBaseKeys(req);
   if (baseKeys.length < runeCount) { shopSetNotice('当前配装符文不足 ' + runeCount + ' 个孔位，无法生成完整配装。'); return null; }
   const baseCounts = {};
@@ -2006,17 +2581,76 @@ function shopBuildTargetPlan() {
   while (crest10.length < gearCount) crest10.push('');
   while (extra.length < runeCount) extra.push('');
   const runes = baseKeys.map((key, i) => ({key, grade: shopLegendRuneGrade(), crest: extra[i], effect: shopDefaultRuneEffect(), effect_crest: ''}));
-  const gear = base.buildGear.map((g, i) => Object.assign({}, g, {
-    crest10: crest10[i] || '',
-    sockets: Array.from({length: socketMax}, (_, j) => ({new: i * socketMax + j}))
-  }));
-  const spec = {baseSha256: shopSave.sha256, baseMtimeNs: shopSave.mtimeNs, savePath: shopSave.savePath, gear, runes, equip: true};
+  const gear = base.buildGear.map((g, i) => {
+    let apex = g.apex || '';
+    const useCrest = crest10[i] || '';
+    const row = layout.rows[i] || {offset: i * shopBuildGearSocketMax(g), socketMax: shopBuildGearSocketMax(g)};
+    const socketMax = row.socketMax;
+    // 1.2.0 keeps crest10 only when an apex is also present.  The old
+    // allocator could assign a crest10 to a gear without apex; pick a valid
+    // apex for that base so the generated build is loadable.
+    if (useCrest && !apex) {
+      const item = shopItem(g.base);
+      const weaponItem = item && item.slot === 'weapon' ? item : null;
+      for (const [id, info] of Object.entries(shopCatalog.apex || {})) {
+        if (shopApexAllowedForCreate(info, {slot: item ? item.slot : '', base: g.base, enhance: g.enhance}, weaponItem)) {
+          apex = id;
+          break;
+        }
+      }
+    }
+    return Object.assign({}, g, {
+      apex,
+      crest10: useCrest,
+      // A crest10 is only valid at exactly +10.  The base target may be +30
+      // for 1.2.0 gear, so lower only the gear that actually receives a
+      // crest10 (its six lines stay valid at +10).
+      enhance: useCrest ? Math.min(g.enhance, shopCrest10MinEnhance()) : g.enhance,
+      sockets: Array.from({length: socketMax}, (_, j) => ({new: row.offset + j}))
+    });
+  });
+  const setTarget = shopBuildSetTargetSpec();
+  const wingPlan = shopBuildWingPlan();
+  let setInfo = null;
+  if (setTarget) {
+    const eligible = [];
+    gear.forEach((g, i) => {
+      const slot = (shopItem(g.base) || {}).slot || '';
+      if (slot !== 'weapon' && setTarget.slots.includes(slot)) eligible.push(i);
+    });
+    const wingCount = wingPlan.wing ? 1 : 0;
+    const need = setTarget.tier - wingCount;
+    if (need < 0 || need > eligible.length) {
+      shopSetNotice('目标套装「' + setTarget.name + '」' + setTarget.tier + ' 件无法满足：' +
+        (wingCount ? '尾翼计入 1 件，' : (wingPlan.wing ? '' : '当前没有尾翼，')) +
+        '可改套装的头/甲/靴只有 ' + eligible.length + ' 件' +
+        (!wingPlan.wing && setTarget.tier === 4 ? '；4 件需要尾翼，请在「尾翼」里选新建或先装备尾翼。' : '。'));
+      return null;
+    }
+    const existing = eligible.filter(i => gear[i].set === setTarget.id);
+    const rest = eligible.filter(i => !existing.includes(i));
+    const chosen = existing.concat(rest).slice(0, need);
+    for (const i of eligible) {
+      if (chosen.includes(i)) gear[i].set = setTarget.id;
+      else if (gear[i].set === setTarget.id) gear[i].set = '';
+    }
+    setInfo = {
+      id: setTarget.id, name: setTarget.name, tier: setTarget.tier,
+      wingCount, mainSlots: chosen.map(i => (shopItem(gear[i].base) || {}).slot || ''),
+      wingNew: !!wingPlan.newWing, wingChanged: !!(wingPlan.newWing || wingPlan.setWing)
+    };
+  }
+  const extraGear = [];
+  if (wingPlan.newWing) extraGear.push(wingPlan.newWing);
+  else if (wingPlan.setWing) extraGear.push(wingPlan.setWing);
+  const allGear = gear.concat(extraGear);
+  const spec = {baseSha256: shopSave.sha256, baseMtimeNs: shopSave.mtimeNs, savePath: shopSave.savePath, gear: allGear, runes, equip: true};
   const runeRequired = {};
   for (const slot of shopSlotIds()) {
     const list = shopBuildRuneReqFor(slot);
     if (list.length) runeRequired[slot] = list.slice();
   }
-  return {spec, combos, target: req, crest10, runes, newRunes: true, baseRecommended: !!shopBuildRecommendBases, runeRequired, crestStrategy: shopBuildCrestStrategy, spareExtra: allocation.utilitySlots};
+  return {spec, combos, target: req, crest10, runes, newRunes: true, baseRecommended: !!shopBuildRecommendBases, runeRequired, crestStrategy: shopBuildCrestStrategy, spareExtra: allocation.utilitySlots, wing: wingPlan.wing, wingUid: wingPlan.wingUid, wingNew: wingPlan.wingNew, setInfo};
 }
 function shopBuildModeSpec() {
   if (shopBuildMode === 'combo') {
@@ -2025,7 +2659,7 @@ function shopBuildModeSpec() {
   const base = shopBuildCurrentSpec();
   if (!base) return null;
   const spec = {baseSha256: shopSave.sha256, baseMtimeNs: shopSave.mtimeNs, savePath: shopSave.savePath, gear: base.buildGear, equip: true};
-  return {spec, combos: [], target: {}, crest10: base.buildGear.map(g => g.crest10), runes: base.gears.flatMap(g => shopGearSockets(g).filter(Boolean)), newRunes: false, baseRecommended: false, runeRequired: {}};
+  return {spec, combos: [], target: {}, crest10: base.buildGear.map(g => g.crest10), runes: base.gears.flatMap(g => shopGearSockets(g).filter(Boolean)), newRunes: false, baseRecommended: false, runeRequired: {}, wing: shopBuildWingGear(), wingUid: shopBuildWingUid()};
 }
 function shopBuildCounts(plan) {
   const counts = {};
@@ -2043,14 +2677,18 @@ function shopBuildPlanText(plan) {
   const effectLabel = (shopCatalog.spire.runeEffects || {})[shopDefaultRuneEffect()] || shopDefaultRuneEffect();
   const manualBaseCount = Object.keys(shopBuildBaseOverrides).length;
   const gearCount = shopSlotIds().length;
-  const socketMax = shopSocketCountMax();
-  const runeCount = gearCount * socketMax;
+  const mainGear = (plan.spec.gear || []).filter(g => (shopItem(g.base) || {}).slot !== 'wings');
+  const runeCount = shopBuildSlotLayout().runeCount;
   const out = [];
   out.push('【ForgeGuide 一键流派】游戏版本 ' + shopCatalog.version);
   out.push('模式：' + (plan.newRunes ? '按目标筛选生成' : '升级当前配装'));
   if (plan.newRunes) {
     const lockedCount = Object.values(plan.runeRequired || {}).reduce((total, list) => total + (Array.isArray(list) ? list.length : 0), 0);
-    out.push('基础符文：' + (plan.baseRecommended ? '按目标智能推荐' : '沿用当前配装') + (lockedCount ? '；锁定 ' + lockedCount + ' 个必须符文' : '') + (manualBaseCount ? '；手动更换 ' + manualBaseCount + ' 枚' : ''));
+    const multiplierCount = plan.runes.filter(rune => {
+      const base = shopRuneBase(rune);
+      return base && base.type === 'multiplier';
+    }).length;
+    out.push('基础符文：' + (plan.baseRecommended ? '按目标智能推荐' : '沿用当前配装') + (lockedCount ? '；锁定 ' + lockedCount + ' 个必须符文' : '') + (manualBaseCount ? '；手动更换 ' + manualBaseCount + ' 枚' : '') + (multiplierCount ? '；含倍率符文 ' + multiplierCount + ' 枚' : ''));
     out.push('符文效果：' + effectLabel);
     out.push('');
     out.push('目标共鸣（' + targetCombos.length + '）：');
@@ -2067,22 +2705,47 @@ function shopBuildPlanText(plan) {
       for (const slot of mustSlots) out.push('- ' + shopSlotName(slot) + '：' + mustRunes[slot].map(shopBuildRuneKeyName).join('、'));
     }
   } else {
-    out.push('保留当前配装的底材、外观、apex 与 ' + runeCount + ' 枚符文（克隆）。');
+    out.push('保留当前配装的底材、外观、apex 与 ' + runeCount + ' 枚符文（克隆）；尾翼保留当前。');
   }
   out.push('');
-  out.push('装备（' + gearCount + ' 件）：');
-  plan.spec.gear.forEach((gear, index) => {
+  out.push('装备（' + gearCount + ' 件，共 ' + runeCount + ' 个符文孔）：');
+  mainGear.forEach((gear, index) => {
     const slot = shopItem(gear.base) ? shopItem(gear.base).slot : (shopSlotIds()[index] || '');
     out.push('【' + shopSlotName(slot) + '】' + shopGearTitle(gear) + ' · ' + shopGradeName(gear.grade) + ' · +' + gear.enhance);
     out.push('  纹章十：' + (gear.crest10 ? shopCrestName(gear.crest10) : '无') + '；Apex：' + (gear.apex ? shopApexText(gear.apex) : '无'));
     (gear.lines || []).forEach((line, i) => out.push('  词条 ' + (i + 1) + ' · ' + shopLineName(line) + '：' + shopLineText(line, gear)));
   });
+  const wingMode = plan.wingNew ? '新建' : (plan.setInfo && plan.setInfo.wingChanged ? '套装调整' : '保留当前');
+  out.push('尾翼（第 5 槽，' + wingMode + '）：' + shopBuildWingLabel(plan.wing, plan.wingUid));
+  if (plan.setInfo) {
+    out.push('目标套装：' + plan.setInfo.name + ' ' + plan.setInfo.tier + ' 件（尾翼 ' + plan.setInfo.wingCount +
+      ' 件 + ' + (plan.setInfo.mainSlots.map(shopSlotName).join('、') || '无') + '）');
+  }
+  out.push('说明：一键流派生成武器/头盔/护甲/靴子 4 件' + (plan.wingNew ? ' + 1 件新尾翼' : '') +
+    '；equip=true 更新实际携带的部位' + (plan.wingNew ? '（含新尾翼）' : '（未新建尾翼时保留当前尾翼）') + '。');
+  out.push('');
+  out.push('套装件数（2/3/4 件；只读，不计算 DPS；来自 gearExtras.sets）：');
+  const setRows = shopBuildSetSummary(shopBuildPlanGearAll(plan)).filter(row => row.count > 0);
+  if (setRows.length) {
+    for (const row of setRows) {
+      const activeText = row.active.length
+        ? row.active.map(t => t.tier + ' 件档（' + (t.text || '该档暂无文本') + '）').join('；')
+        : '未达 2 件档';
+      const nextText = row.next
+        ? '；下一档 ' + row.next + ' 件（差 ' + row.nextGap + ' 件）：' + (row.nextText || '该档暂无文本')
+        : '；已达最高档（' + row.maxTier + ' 件）';
+      out.push('- ' + row.name + ' ' + row.count + ' 件：已生效 ' + activeText + nextText);
+    }
+  } else {
+    out.push('- 无（当前没有任何阵营套装部件）');
+  }
   out.push('');
   if (plan.newRunes) {
     out.push('推荐符文（' + plan.runes.length + ' 枚）：');
     plan.runes.forEach((rune, i) => {
-      const slot = shopSlotIds()[Math.floor(i / socketMax)] || '';
-      out.push('- ' + shopSlotName(slot) + '孔' + (i % socketMax + 1) + '：' + shopRuneSpecLabel(rune));
+      const at = shopBuildRuneSlotIndex(i);
+      const slot = at ? at.slot : '';
+      out.push('- ' + shopSlotName(slot) + '孔' + (at ? at.position + 1 : i + 1) + '：' + shopRuneSpecLabel(rune));
     });
   } else {
     out.push('克隆当前符文（' + plan.runes.length + ' 枚）：');
@@ -2100,6 +2763,12 @@ function shopBuildPlanText(plan) {
     out.push('注意：' + crestOverflow.map(o => shopCrestName(o.id) + ' ×' + o.n + '（上限 ' + o.cap + '，溢出 ' + o.overflow + ' 件）').join('；') + '。溢出部分不增加纹章羁绊。');
   }
   if (!targetsMet || !combosMet) out.push('注意：' + (!targetsMet ? '目标纹章未全部满足。' : '') + (!combosMet ? '目标共鸣未全部满足。' : ''));
+  const warnings = (typeof shopBdGameWarningsForSpec === 'function') ? shopBdGameWarningsForSpec(plan.spec) : [];
+  if (warnings.length) {
+    out.push('');
+    out.push('游戏适配提示（非阻断，请确认）：');
+    for (const warning of warnings) out.push('- ' + warning);
+  }
   return out.join('\n');
 }
 function shopBuildSuggestions(counts) {
@@ -2195,37 +2864,111 @@ function shopBuildComboWatchStop() {
   shopBuildComboWatchTimer = 0;
   shopBuildComboWatchInput = null;
 }
+/* Shared filters for the one-click build rune pickers (must-rune picker and
+ * the per-socket base-rune replacement picker).  All 1261 catalog runes
+ * (including the 548 multiplier runes) come from catalog.runes; category,
+ * crest, search and sort are real filters.  There is deliberately no fake
+ * grade filter: base runes have no quality field and the generated runes
+ * are always legend (runeCrestMinGrade / legendRuneGrade). */
+function shopBuildRuneCrestIds(rune) {
+  const out = new Set();
+  if (rune && rune.k) for (const id of shopBaseRuneCrests(rune.k)) out.add(id);
+  for (const id of (rune && rune.crests) || []) if (shopCatalog && shopCatalog.crests && shopCatalog.crests[id]) out.add(id);
+  return Array.from(out);
+}
+function shopBuildRuneGroups() {
+  return Array.from(new Set(Object.values(shopCatalog.runes || {}).map(rune => rune.g).filter(Boolean)))
+    .sort((a, b) => String(a).localeCompare(String(b), 'zh'));
+}
+function shopBuildRuneCrestIdList() {
+  const used = new Set();
+  for (const rune of Object.values(shopCatalog.runes || {})) for (const id of shopBuildRuneCrestIds(rune)) used.add(id);
+  const order = ((shopCatalog && shopCatalog.crestOrder) || []).filter(id => used.has(id));
+  for (const id of used) if (!order.includes(id)) order.push(id);
+  return order;
+}
+function shopBuildRuneGroupOptionsHtml(selected) {
+  return '<option value="">全部分类</option>' + shopBuildRuneGroups().map(group =>
+    '<option value="' + shopAttr(group) + '"' + (group === selected ? ' selected' : '') + '>' + esc(group) + '</option>').join('');
+}
+function shopBuildRuneCrestOptionsHtml(selected) {
+  return '<option value="">全部纹章</option>' + shopBuildRuneCrestIdList().map(id =>
+    '<option value="' + shopAttr(id) + '"' + (id === selected ? ' selected' : '') + '>' + esc(shopCrestName(id)) + '</option>').join('');
+}
+function shopBuildRuneSortOptionsHtml(selected) {
+  return [['name', '排序：名称'], ['group', '排序：分类'], ['crest', '排序：纹章数']].map(([value, label]) =>
+    '<option value="' + value + '"' + (value === selected ? ' selected' : '') + '>' + label + '</option>').join('');
+}
+function shopBuildRuneFiltered(opts) {
+  if (!shopCatalog || !shopCatalog.runes) return [];
+  const options = opts || {};
+  const group = options.group || '';
+  const crest = options.crest || '';
+  const needle = norm(options.query || '');
+  const sort = options.sort || 'name';
+  const index = shopRuneIndex();
+  const entries = Object.values(shopCatalog.runes).filter(rune => {
+    if (!rune) return false;
+    if (group && rune.g !== group) return false;
+    if (crest && !shopBuildRuneCrestIds(rune).includes(crest)) return false;
+    if (!needle) return true;
+    const guide = index[rune.k] || {};
+    return norm([
+      rune.n, rune.k, rune.g, rune.type, rune.role, rune.branch, rune.theme,
+      (rune.a || []).join(' '), (rune.crests || []).map(shopCrestName).join(' '),
+      (rune.needs || []).join(' '), (rune.provides || []).join(' '),
+      guide.d, (guide.v || []).join(' ')
+    ].join('|')).includes(needle);
+  });
+  const byName = (a, b) => String(a.n || a.k).localeCompare(String(b.n || b.k), 'zh');
+  if (sort === 'group') entries.sort((a, b) => String(a.g || '').localeCompare(String(b.g || ''), 'zh') || byName(a, b));
+  else if (sort === 'crest') entries.sort((a, b) => shopBuildRuneCrestIds(b).length - shopBuildRuneCrestIds(a).length || String(a.g || '').localeCompare(String(b.g || ''), 'zh') || byName(a, b));
+  else entries.sort(byName);
+  return entries;
+}
+function shopBuildRuneCountText() {
+  const entries = shopBuildRuneFiltered({
+    query: shopBuildRunePickerFilter, group: shopBuildRunePickerGroup,
+    crest: shopBuildRunePickerCrest, sort: shopBuildRunePickerSort
+  });
+  const total = Object.keys((shopCatalog && shopCatalog.runes) || {}).length;
+  const mult = entries.filter(rune => rune.g === '倍率符文').length;
+  return '匹配 ' + entries.length + ' / ' + total + ' 枚' + (mult ? '（其中倍率符文 ' + mult + ' 枚）' : '');
+}
 function shopBuildRuneListHtml() {
   if (!shopCatalog.runes) return '';
   const slot = shopBuildRunePickerSlot;
   const req = shopBuildRuneReqFor(slot);
-  const group = shopBuildRunePickerGroup || '';
-  const needle = norm(shopBuildRunePickerFilter || '');
-  const entries = Object.values(shopCatalog.runes).filter(rune => {
-    if (group && rune.g !== group) return false;
-    if (!needle) return true;
-    return norm([rune.n, rune.k, rune.g, (rune.a || []).join(' ')].join('|')).includes(needle);
-  }).sort((a, b) => String(a.g || '').localeCompare(String(b.g || ''), 'zh') || String(a.n || a.k).localeCompare(String(b.n || b.k), 'zh'));
+  const entries = shopBuildRuneFiltered({
+    query: shopBuildRunePickerFilter, group: shopBuildRunePickerGroup,
+    crest: shopBuildRunePickerCrest, sort: shopBuildRunePickerSort
+  });
   if (!entries.length) return '<div class="hint">没有匹配的符文。</div>';
-  const max = shopSocketCountMax();
+  const max = shopBuildSlotSocketMax(slot);
   return entries.map(rune => {
     const count = req.filter(key => key === rune.k).length;
     const full = req.length >= max;
     const info = shopBuildRuneTip(rune.k);
+    const crestNames = shopBuildRuneCrestIds(rune).map(shopCrestName).join('、');
     return '<button type="button" class="buildRuneOption' + (count ? ' on' : '') + '"' + (full ? ' disabled' : '') +
       ' data-tip-title="' + shopAttr(info.title) + '" data-tip="' + shopAttr(info.body) + '"' +
       ' onclick="shopBuildAddRuneReq(\'' + shopAttr(slot) + '\',\'' + shopAttr(rune.k) + '\')">' +
       '<span class="buildRuneOptionInfo"><b>' + esc(rune.n || rune.k) + '</b><small>' + esc(rune.g || '') +
-      (rune.a && rune.a.length ? ' · 本体 ' + esc(rune.a.join('、')) : '') + '</small></span>' +
+      (crestNames ? ' · 纹章 ' + esc(crestNames) : '') + '</small></span>' +
       '<em>' + (count ? '已选 ×' + count : (full ? '已满' : '＋ 添加')) + '</em></button>';
   }).join('');
+}
+function shopBuildRunePickerRefresh() {
+  const list = el('shopBuildRuneList');
+  if (list) list.innerHTML = shopBuildRuneListHtml();
+  const count = el('shopBuildRuneCount');
+  if (count) count.textContent = shopBuildRuneCountText();
 }
 function shopBuildRunePickerSearch(value) {
   const next = String(value || '');
   if (next === shopBuildRunePickerFilter) return;
   shopBuildRunePickerFilter = next;
-  const list = el('shopBuildRuneList');
-  if (list) list.innerHTML = shopBuildRuneListHtml();
+  shopBuildRunePickerRefresh();
 }
 function shopBuildRunePickerSearchInput(e, node) {
   shopBuildRunePickerSearch(node.value);
@@ -2239,8 +2982,15 @@ function shopBuildRunePickerCompositionEnd(node) {
 }
 function shopBuildRunePickerGroupChange(value) {
   shopBuildRunePickerGroup = String(value || '');
-  const list = el('shopBuildRuneList');
-  if (list) list.innerHTML = shopBuildRuneListHtml();
+  shopBuildRunePickerRefresh();
+}
+function shopBuildRunePickerCrestChange(value) {
+  shopBuildRunePickerCrest = String(value || '');
+  shopBuildRunePickerRefresh();
+}
+function shopBuildRunePickerSortChange(value) {
+  shopBuildRunePickerSort = ['name', 'group', 'crest'].includes(value) ? value : 'name';
+  shopBuildRunePickerRefresh();
 }
 function shopBuildRunePickerWatch() {
   if (shopBuildRunePickerWatchTimer) clearInterval(shopBuildRunePickerWatchTimer);
@@ -2267,30 +3017,37 @@ function shopBuildRunePickerWatchStop() {
 }
 function shopBuildRunePickerHtml(slot) {
   if (!shopCatalog.runes) return '';
-  const groups = Array.from(new Set(Object.values(shopCatalog.runes).map(rune => rune.g).filter(Boolean))).sort((a, b) => String(a).localeCompare(String(b), 'zh'));
+  const groups = shopBuildRuneGroups();
   if (shopBuildRunePickerGroup && !groups.includes(shopBuildRunePickerGroup)) shopBuildRunePickerGroup = '';
-  const options = '<option value="">全部类型</option>' + groups.map(group =>
-    '<option value="' + shopAttr(group) + '"' + (group === shopBuildRunePickerGroup ? ' selected' : '') + '>' + esc(group) + '</option>').join('');
+  const crests = shopBuildRuneCrestIdList();
+  if (shopBuildRunePickerCrest && !crests.includes(shopBuildRunePickerCrest)) shopBuildRunePickerCrest = '';
+  if (!['name', 'group', 'crest'].includes(shopBuildRunePickerSort)) shopBuildRunePickerSort = 'name';
+  const max = shopBuildSlotSocketMax(slot);
   return '<div class="buildRunePicker" id="shopBuildRunePicker">' +
     '<div class="buildRunePickerToolbar">' +
-    '<input id="shopBuildRunePickerSearch" type="search" value="' + shopAttr(shopBuildRunePickerFilter || '') + '" oninput="shopBuildRunePickerSearchInput(event,this)" oncompositionend="shopBuildRunePickerCompositionEnd(this)" onfocus="shopBuildRunePickerWatch()" onblur="shopBuildRunePickerWatchStop()" placeholder="搜索符文：名称 / ID / 类型 / 纹章">' +
-    '<select id="shopBuildRuneGroup" onchange="shopBuildRunePickerGroupChange(this.value)">' + options + '</select>' +
+    '<input id="shopBuildRunePickerSearch" type="search" value="' + shopAttr(shopBuildRunePickerFilter || '') + '" oninput="shopBuildRunePickerSearchInput(event,this)" oncompositionend="shopBuildRunePickerCompositionEnd(this)" onfocus="shopBuildRunePickerWatch()" onblur="shopBuildRunePickerWatchStop()" placeholder="搜索符文：名称 / ID / 分类 / 纹章 / 效果">' +
+    '<select id="shopBuildRunePickerSort" aria-label="排序" onchange="shopBuildRunePickerSortChange(this.value)">' + shopBuildRuneSortOptionsHtml(shopBuildRunePickerSort) + '</select>' +
     '</div>' +
-    '<div class="hint">点击符文即可加入；重复点击叠加数量，最多 ' + shopSocketCountMax() + ' 个。</div>' +
+    '<div class="bdRuneDrawerTools" style="padding:0 0 6px">' +
+    '<select id="shopBuildRuneGroup" aria-label="符文分类" onchange="shopBuildRunePickerGroupChange(this.value)">' + shopBuildRuneGroupOptionsHtml(shopBuildRunePickerGroup) + '</select>' +
+    '<select id="shopBuildRuneCrest" aria-label="纹章" onchange="shopBuildRunePickerCrestChange(this.value)">' + shopBuildRuneCrestOptionsHtml(shopBuildRunePickerCrest) + '</select>' +
+    '</div>' +
+    '<div class="hint" id="shopBuildRuneCount">' + esc(shopBuildRuneCountText()) + '</div>' +
+    '<div class="hint" id="shopBuildRuneQualityNote">生成品质：<b>传说</b>（固定）——基础符文目录没有品质字段；纹章需稀有档以上、传说效果仅传说档，所以一键流派固定生成传说符文，不提供按品质筛选。</div>' +
+    '<div class="hint">点击符文即可加入；重复点击叠加数量，最多 ' + max + ' 个（' + esc(shopSlotName(slot)) + '当前孔位上限）。</div>' +
     '<div class="buildRuneList" id="shopBuildRuneList">' + shopBuildRuneListHtml() + '</div>' +
     '</div>';
 }
 function shopBuildRuneReqHtml() {
   shopBuildEnsureRuneReq();
   const slots = shopSlotIds();
-  const max = shopSocketCountMax();
   const any = slots.some(slot => shopBuildRuneReqFor(slot).length);
   const lockTipTitle = '必须符文（锁定）';
-  const lockTip = '为每件装备锁定最多 ' + max + ' 个必须带的基础符文；同一符文可重复。\n' +
-    '点击「选择符文」打开高塔符文库，可按名称、类型、纹章搜索；再次点击同一符文会叠加数量。\n' +
+  const lockTip = '为每件装备锁定基础符文，数量不超过该装备的孔位上限（普通 3、神器武器 5、尾翼 0）；同一符文可重复。\n' +
+    '点击「选择符文」打开高塔符文库，可按分类、纹章、名称搜索与排序（含 548 条倍率符文）；再次点击同一符文会叠加数量。\n' +
     '只锁定基础符文；额外纹章、纹章十和符文效果仍由目标规划器决定。关闭「按目标智能推荐基础符文」时，空余孔位沿用当前基础符文。';
   const clearRuneTip = '只清空各装备已锁定的必须符文，不会改变目标共鸣、纹章数目标或其他设置。';
-  let html = '<div class="hint" style="margin-top:8px">每件装备必须带的基础符文（高塔符文库；可选；每件最多 ' + max + ' 个，可重复）' +
+  let html = '<div class="hint" style="margin-top:8px">每件装备必须带的基础符文（高塔符文库；可选；按该装备孔位上限，可重复）' +
     ' <button type="button" class="tipInfo" aria-label="必须符文说明" data-tip-title="' + shopAttr(lockTipTitle) + '" data-tip="' + shopAttr(lockTip) + '">?</button>' +
     (any ? ' <button type="button" data-tip-title="清空必须符文" data-tip="' + shopAttr(clearRuneTip) + '" onclick="shopBuildClearRuneReq()">清空必须符文</button>' : '') + '</div>' +
     '<div class="hint">只锁定基础符文；额外纹章、纹章十和符文效果仍由目标规划器决定。关闭智能推荐时，空余孔位沿用当前基础符文。</div>' +
@@ -2298,8 +3055,9 @@ function shopBuildRuneReqHtml() {
   for (const slot of slots) {
     const list = shopBuildRuneReqFor(slot);
     const open = shopBuildRunePickerSlot === slot;
+    const max = shopBuildSlotSocketMax(slot);
     const gear = shopCurrentGear(slot);
-    const title = shopSlotName(slot) + (gear ? ' · ' + shopGearTitle(gear) : '');
+    const title = shopSlotName(slot) + (gear ? ' · ' + shopGearTitle(gear) : '') + '（' + max + ' 孔）';
     const chips = list.length ? list.map((key, index) => {
       const info = shopBuildRuneTip(key);
       return '<span class="buildRuneChip" data-tip-title="' + shopAttr(info.title) + '" data-tip="' + shopAttr(info.body) + '">' + esc(shopBuildRuneKeyName(key)) +
@@ -2324,10 +3082,14 @@ function shopBuildSetRunePicker(slot) {
     shopBuildRunePickerSlot = '';
     shopBuildRunePickerFilter = '';
     shopBuildRunePickerGroup = '';
+    shopBuildRunePickerCrest = '';
+    shopBuildRunePickerSort = 'name';
   } else {
     shopBuildRunePickerSlot = slot;
     shopBuildRunePickerFilter = '';
     shopBuildRunePickerGroup = '';
+    shopBuildRunePickerCrest = '';
+    shopBuildRunePickerSort = 'name';
     snapshot.runeList = 0;
   }
   shopBuildRunePickerWatchStop();
@@ -2339,7 +3101,7 @@ function shopBuildAddRuneReq(slot, key) {
   const snapshot = shopScrollSnapshot();
   shopBuildEnsureRuneReq();
   const list = (shopBuildRuneReq[slot] || []).slice();
-  if (list.length >= shopSocketCountMax()) return;
+  if (list.length >= shopBuildSlotSocketMax(slot)) return;
   list.push(key);
   shopBuildRuneReq[slot] = list;
   shopBuildBaseOverridesReset();
@@ -2367,6 +3129,8 @@ function shopBuildClearRuneReq() {
   shopBuildRunePickerSlot = '';
   shopBuildRunePickerFilter = '';
   shopBuildRunePickerGroup = '';
+  shopBuildRunePickerCrest = '';
+  shopBuildRunePickerSort = 'name';
   shopBuildRunePickerWatchStop();
   shopBuildPreview = null;
   shopRender();
@@ -2378,8 +3142,9 @@ function shopBuildBasePickerPosition(slot, freeIndex) {
   const index = Number(freeIndex);
   if (slotIndex < 0 || !Number.isInteger(index) || index < 0) return -1;
   const position = shopBuildRuneReqFor(slot).length + index;
-  if (position >= shopSocketCountMax()) return -1;
-  return slotIndex * shopSocketCountMax() + position;
+  if (position >= shopBuildSlotSocketMax(slot)) return -1;
+  const layout = shopBuildSlotLayout();
+  return layout.rows[slotIndex].offset + position;
 }
 function shopBuildBasePickerCurrentKey() {
   if (!shopBuildBasePicker || !shopBuildPreview || !shopBuildPreview.runes) return '';
@@ -2390,11 +3155,13 @@ function shopBuildCloseBasePicker() {
   shopBuildBasePicker = null;
   shopBuildBasePickerFilter = '';
   shopBuildBasePickerGroup = '';
+  shopBuildBasePickerCrest = '';
+  shopBuildBasePickerSort = 'name';
   shopBuildBaseRunePickerWatchStop();
 }
 function shopBuildSetBasePicker(slot, freeIndex) {
   if (!shopBuildPreview || !shopCatalog.runes || !shopSlotIds().includes(slot)) return;
-  const room = Math.max(0, shopSocketCountMax() - shopBuildRuneReqFor(slot).length);
+  const room = Math.max(0, shopBuildSlotSocketMax(slot) - shopBuildRuneReqFor(slot).length);
   const index = Number(freeIndex);
   if (!Number.isInteger(index) || index < 0 || index >= room) return;
   const same = shopBuildBasePicker && shopBuildBasePicker.slot === slot && shopBuildBasePicker.freeIndex === index;
@@ -2408,8 +3175,7 @@ function shopBuildBaseRunePickerSearch(value) {
   const next = String(value || '');
   if (next === shopBuildBasePickerFilter) return;
   shopBuildBasePickerFilter = next;
-  const list = el('shopBuildBaseRuneList');
-  if (list) list.innerHTML = shopBuildBaseRuneListHtml();
+  shopBuildBaseRunePickerRefresh();
 }
 function shopBuildBaseRunePickerSearchInput(e, node) {
   shopBuildBaseRunePickerSearch(node.value);
@@ -2423,8 +3189,30 @@ function shopBuildBaseRunePickerCompositionEnd(node) {
 }
 function shopBuildBaseRunePickerGroupChange(value) {
   shopBuildBasePickerGroup = String(value || '');
+  shopBuildBaseRunePickerRefresh();
+}
+function shopBuildBaseRunePickerCrestChange(value) {
+  shopBuildBasePickerCrest = String(value || '');
+  shopBuildBaseRunePickerRefresh();
+}
+function shopBuildBaseRunePickerSortChange(value) {
+  shopBuildBasePickerSort = ['name', 'group', 'crest'].includes(value) ? value : 'name';
+  shopBuildBaseRunePickerRefresh();
+}
+function shopBuildBaseRuneCountText() {
+  const entries = shopBuildRuneFiltered({
+    query: shopBuildBasePickerFilter, group: shopBuildBasePickerGroup,
+    crest: shopBuildBasePickerCrest, sort: shopBuildBasePickerSort
+  });
+  const total = Object.keys((shopCatalog && shopCatalog.runes) || {}).length;
+  const mult = entries.filter(rune => rune.g === '倍率符文').length;
+  return '匹配 ' + entries.length + ' / ' + total + ' 枚' + (mult ? '（其中倍率符文 ' + mult + ' 枚）' : '');
+}
+function shopBuildBaseRunePickerRefresh() {
   const list = el('shopBuildBaseRuneList');
   if (list) list.innerHTML = shopBuildBaseRuneListHtml();
+  const count = el('shopBuildBaseRuneCount');
+  if (count) count.textContent = shopBuildBaseRuneCountText();
 }
 function shopBuildBaseRunePickerWatch() {
   if (shopBuildBasePickerWatchTimer) clearInterval(shopBuildBasePickerWatchTimer);
@@ -2453,13 +3241,10 @@ function shopBuildBaseRuneListHtml() {
   if (!shopBuildBasePicker || !shopCatalog.runes) return '';
   const slot = shopBuildBasePicker.slot;
   const freeIndex = shopBuildBasePicker.freeIndex;
-  const group = shopBuildBasePickerGroup || '';
-  const needle = norm(shopBuildBasePickerFilter || '');
-  const entries = Object.values(shopCatalog.runes).filter(rune => {
-    if (group && rune.g !== group) return false;
-    if (!needle) return true;
-    return norm([rune.n, rune.k, rune.g, (rune.a || []).join(' ')].join('|')).includes(needle);
-  }).sort((a, b) => String(a.g || '').localeCompare(String(b.g || ''), 'zh') || String(a.n || a.k).localeCompare(String(b.n || b.k), 'zh'));
+  const entries = shopBuildRuneFiltered({
+    query: shopBuildBasePickerFilter, group: shopBuildBasePickerGroup,
+    crest: shopBuildBasePickerCrest, sort: shopBuildBasePickerSort
+  });
   if (!entries.length) return '<div class="hint">没有匹配的符文。</div>';
   const currentKey = shopBuildBasePickerCurrentKey();
   const currentIndex = shopBuildBasePickerPosition(slot, freeIndex);
@@ -2489,10 +3274,11 @@ function shopBuildBasePickerHtml() {
   const freeIndex = shopBuildBasePicker.freeIndex;
   const index = shopBuildBasePickerPosition(slot, freeIndex);
   if (index < 0) return '';
-  const groups = Array.from(new Set(Object.values(shopCatalog.runes).map(rune => rune.g).filter(Boolean))).sort((a, b) => String(a).localeCompare(String(b), 'zh'));
+  const groups = shopBuildRuneGroups();
   if (shopBuildBasePickerGroup && !groups.includes(shopBuildBasePickerGroup)) shopBuildBasePickerGroup = '';
-  const options = '<option value="">全部类型</option>' + groups.map(group =>
-    '<option value="' + shopAttr(group) + '"' + (group === shopBuildBasePickerGroup ? ' selected' : '') + '>' + esc(group) + '</option>').join('');
+  const crests = shopBuildRuneCrestIdList();
+  if (shopBuildBasePickerCrest && !crests.includes(shopBuildBasePickerCrest)) shopBuildBasePickerCrest = '';
+  if (!['name', 'group', 'crest'].includes(shopBuildBasePickerSort)) shopBuildBasePickerSort = 'name';
   const currentKey = shopBuildBasePickerCurrentKey();
   const currentInfo = currentKey ? shopBuildRuneTip(currentKey) : null;
   const override = shopBuildBaseOverrideFor(slot, freeIndex);
@@ -2504,15 +3290,21 @@ function shopBuildBasePickerHtml() {
     ' <button type="button" class="buildRuneChoiceBtn" data-tip-title="收起基础符文选择器" data-tip="' + shopAttr('收起当前基础符文选择器，保留已经改好的选择。') + '" onclick="shopBuildSetBasePicker(\'' + shopAttr(slot) + '\',' + freeIndex + ')">收起</button></div>' +
     '<div class="hint">悬停可查看基础符文的完整等级效果；点击即可更换，预览会重新规划。自动推荐会尽量避免同名基础符文。</div>' +
     '<div class="buildRunePickerToolbar">' +
-    '<input id="shopBuildBaseRuneSearch" type="search" value="' + shopAttr(shopBuildBasePickerFilter || '') + '" oninput="shopBuildBaseRunePickerSearchInput(event,this)" oncompositionend="shopBuildBaseRunePickerCompositionEnd(this)" onfocus="shopBuildBaseRunePickerWatch()" onblur="shopBuildBaseRunePickerWatchStop()" placeholder="搜索符文：名称 / ID / 类型 / 纹章">' +
-    '<select id="shopBuildBaseRuneGroup" onchange="shopBuildBaseRunePickerGroupChange(this.value)">' + options + '</select>' +
+    '<input id="shopBuildBaseRuneSearch" type="search" value="' + shopAttr(shopBuildBasePickerFilter || '') + '" oninput="shopBuildBaseRunePickerSearchInput(event,this)" oncompositionend="shopBuildBaseRunePickerCompositionEnd(this)" onfocus="shopBuildBaseRunePickerWatch()" onblur="shopBuildBaseRunePickerWatchStop()" placeholder="搜索符文：名称 / ID / 分类 / 纹章 / 效果">' +
+    '<select id="shopBuildBaseRuneSort" aria-label="排序" onchange="shopBuildBaseRunePickerSortChange(this.value)">' + shopBuildRuneSortOptionsHtml(shopBuildBasePickerSort) + '</select>' +
     '</div>' +
+    '<div class="bdRuneDrawerTools" style="padding:0 0 6px">' +
+    '<select id="shopBuildBaseRuneGroup" aria-label="符文分类" onchange="shopBuildBaseRunePickerGroupChange(this.value)">' + shopBuildRuneGroupOptionsHtml(shopBuildBasePickerGroup) + '</select>' +
+    '<select id="shopBuildBaseRuneCrest" aria-label="纹章" onchange="shopBuildBaseRunePickerCrestChange(this.value)">' + shopBuildRuneCrestOptionsHtml(shopBuildBasePickerCrest) + '</select>' +
+    '</div>' +
+    '<div class="hint" id="shopBuildBaseRuneCount">' + esc(shopBuildBaseRuneCountText()) + '</div>' +
+    '<div class="hint" id="shopBuildBaseRuneQualityNote">生成品质：<b>传说</b>（固定）——基础符文目录没有品质字段，不提供按品质筛选。</div>' +
     '<div class="buildRuneList" id="shopBuildBaseRuneList">' + shopBuildBaseRuneListHtml() + '</div>' +
     '</div>';
 }
 function shopBuildApplyBaseOverride(slot, freeIndex, key) {
   if (!shopBuildPreview || shopBuildMode !== 'combo' || !shopCatalog.runes || !shopSlotIds().includes(slot)) return false;
-  const room = Math.max(0, shopSocketCountMax() - shopBuildRuneReqFor(slot).length);
+  const room = Math.max(0, shopBuildSlotSocketMax(slot) - shopBuildRuneReqFor(slot).length);
   const index = Number(freeIndex);
   if (!Number.isInteger(index) || index < 0 || index >= room) return false;
   if (key && !shopCatalog.runes[key]) return false;
@@ -2599,9 +3391,65 @@ function shopBuildToggleRecommendBases(checked) {
 function shopBuildClearTargets() {
   shopBuildCombos = [];
   shopBuildCrestTargets = {};
+  shopBuildSetTarget = '';
+  shopBuildSetTier = 0;
+  shopBuildWingBase = '';
   shopBuildPreview = null;
   shopBuildInitialized = true;
   shopRender();
+}
+function shopBuildSetSetTarget(value) {
+  if (value && !shopBuildSetDefs()[value]) return;
+  shopBuildSetTarget = value || '';
+  shopBuildSetTier = shopBuildSetTarget ? 4 : 0;
+  shopBuildPreview = null;
+  shopRender();
+}
+function shopBuildSetSetTier(value) {
+  shopBuildSetTier = Number(value) || 0;
+  shopBuildPreview = null;
+  shopRender();
+}
+function shopBuildSetWingBase(value) {
+  shopBuildWingBase = value && (shopCatalog.wings || {})[value] ? value : '';
+  shopBuildPreview = null;
+  shopRender();
+}
+function shopBuildSetTargetCardHtml() {
+  const setDefs = shopBuildSetDefs();
+  const ids = Object.keys(setDefs);
+  if (!ids.length) return '';
+  const target = shopBuildSetTargetSpec();
+  const tiers = target ? target.tiers : [2, 3, 4];
+  const current = shopBuildWingGear();
+  const wingDefs = shopCatalog.wings || {};
+  const currentWingText = current
+    ? '保留当前尾翼（' + shopGearTitle(current) + (current.set ? ' / ' + shopBuildSetName(current.set) : ' / 无套装') + '）'
+    : '保留当前尾翼（未装备）';
+  let html = '<div class="shopCard" id="shopBuildSetTargetCard"><div class="hint">目标套装（可选，自动按件数分配 set）' +
+    ' <button type="button" class="tipInfo" aria-label="目标套装说明" data-tip-title="目标套装自动分配" data-tip="' +
+    shopAttr('选择套装与件数后，规划器会把当前尾翼也设为该套装（只改 set，不换底材），再从头/甲/靴里把需要的件数改成该套；未选中的部位保留原套装，若原本同套会清掉，避免超过目标件数。\n4 件必须有一件该套尾翼；没有尾翼时最高 3 件。\n如果下面「尾翼」选择新建，则生成一件该套装的史诗 +0 / 0 孔新尾翼并替换第 5 槽。\n不选套装时保持当前各件的 set 不变。') + '">?</button></div>' +
+    '<div class="formRow"><label>目标套装</label><select onchange="shopBuildSetSetTarget(this.value)"><option value="">不指定（保留当前套装）</option>' +
+    ids.map(id => '<option value="' + shopAttr(id) + '"' + (shopBuildSetTarget === id ? ' selected' : '') + '>' + esc(setDefs[id].n || id) + '</option>').join('') + '</select></div>' +
+    '<div class="formRow"><label>目标件数</label><select onchange="shopBuildSetSetTier(this.value)"' + (target ? '' : ' disabled') + '>' +
+    tiers.map(t => '<option value="' + t + '"' + (Number(shopBuildSetTier) === t ? ' selected' : '') + '>' + t + ' 件</option>').join('') + '</select></div>' +
+    '<div class="formRow"><label>尾翼</label><select onchange="shopBuildSetWingBase(this.value)"><option value="">' + esc(currentWingText) + '</option>' +
+    Object.keys(wingDefs).map(key => '<option value="' + shopAttr(key) + '"' + (shopBuildWingBase === key ? ' selected' : '') + '>新建：' + esc(wingDefs[key].n || key) + '</option>').join('') + '</select></div>';
+  if (shopBuildWingBase && wingDefs[shopBuildWingBase]) {
+    html += '<div class="hint">新建尾翼：' + esc(wingDefs[shopBuildWingBase].n || shopBuildWingBase) + ' · 史诗 +0 · 0 孔 · 无词条' + (target ? ' · 套装 ' + esc(target.name) : ' · 无套装') + '；旧尾翼仍保留在仓库。</div>';
+  } else if (target) {
+    const hasWing = !!current;
+    const maxMain = target.slots.filter(slot => slot !== 'weapon' && slot !== 'wings').length;
+    if (target.tier > (hasWing ? 1 : 0) + maxMain) {
+      html += '<div class="hint">⚠ 当前' + (hasWing ? '尾翼可计入 1 件' : '没有尾翼') + '，最高只能凑 ' + ((hasWing ? 1 : 0) + maxMain) + ' 件；可在上面「尾翼」选择新建该套尾翼，或把目标件数改低。</div>';
+    } else {
+      html += '<div class="hint">将自动分配：尾翼 → ' + esc(target.name) + (hasWing ? '（' + (current.set === target.id ? '已是该套' : '只改 set') + '）' : '（未装备，不计）') +
+        '；头/甲/靴中 ' + Math.max(0, target.tier - (hasWing ? 1 : 0)) + ' 件 → ' + esc(target.name) + '。未选中的部位保留原套装。</div>';
+    }
+  } else {
+    html += '<div class="hint">不指定目标套装时保持当前装备的 set 不变；选「新建尾翼」时新尾翼的 set 为空。</div>';
+  }
+  return html + '</div>';
 }
 function shopBuildOverflowInfo(plan) {
   if (!plan) return [];
@@ -2704,8 +3552,10 @@ function shopRenderBuild() {
   const active = shopActiveCombos(counts);
   const activeIds = new Set(active.map(o => o.k));
   const gearCount = shopSlotIds().length;
-  const socketMax = shopSocketCountMax();
-  const runeCount = gearCount * socketMax;
+  const runeCount = shopBuildSlotLayout().runeCount;
+  const wingGear = shopBuildWingGear();
+  const wingUid = shopBuildWingUid();
+  const currentSetCounts = shopBuildSetCounts(shopBuildCurrentGearAll());
   const effectLabel = (shopCatalog.spire.runeEffects || {})[shopDefaultRuneEffect()] || shopDefaultRuneEffect();
   const crestCapTip = '每个纹章最多按 6 件结算羁绊；超过 6 件的部分没有额外收益。\n目标满足后，规划器会把剩余的纹章十/额外纹章槽分配到其他纹章，尽量避免溢出；如果必须符文或沿用的基础符文本身就超出上限，预览会提示原因和可选思路。';
   const manualBaseCount = Object.keys(shopBuildBaseOverrides).length;
@@ -2713,18 +3563,24 @@ function shopRenderBuild() {
   const comboReq = shopBuildComboReqMerged();
   const targetReq = shopBuildTargetReq();
   const targetText = Object.keys(targetReq).length ? shopCountsText(targetReq) : '尚未选择';
-  let html = '<div class="shopCard"><div class="hint">一键流派 · 当前高塔配装</div>' +
+  let html = '<div class="shopCard"><div class="hint">一键流派 · 当前高塔配装（4 件主装备 + 尾翼第 5 槽；尾翼可选保留 / 新建）</div>' +
     (gears.length ? gears.map(g => '<div class="lineText"><span class="pill">' + esc(shopSlotName(shopGearSlot(g))) + '</span> ' + esc(shopGearTitle(g)) + ' #' + g.uid + ' · ' + esc(shopGradeName(g.grade)) + ' · +' + esc(g.enhance) + '</div>').join('') : '<p class="hint">当前没有完整配装。</p>') +
+    (wingGear
+      ? '<div class="lineText" data-tip-title="尾翼（第 5 槽）" data-tip="' + shopAttr('尾翼是独立部位：固定史诗 +0、0 个符文孔，不参与纹章分配与目标容量。\n默认保留当前尾翼；在下方「目标套装 / 尾翼」可以选择新建一件尾翼并替换第 5 槽，或让当前尾翼的套装随目标套装调整。') + '"><span class="pill">尾翼</span> ' + esc(shopGearTitle(wingGear)) + ' #' + wingGear.uid + ' · ' + esc(shopGradeName(wingGear.grade)) + ' · +' + esc(wingGear.enhance) + (wingGear.set && shopBuildSetDefs()[wingGear.set] ? ' · 套装 ' + esc(shopBuildSetName(wingGear.set)) : '') + ' <span class="hint">（第 5 槽 · 当前）</span></div>'
+      : (wingUid
+        ? '<div class="lineText"><span class="pill">尾翼</span> <span class="hint">#' + wingUid + '（存档中找不到这件尾翼；写入保留原值）</span></div>'
+        : '<div class="lineText"><span class="pill">尾翼</span> <span class="hint">未装备（第 5 槽；可在下方「尾翼」新建）</span></div>')) +
     '</div>' + shopActiveCombosBox(counts) +
+    '<div class="shopCard" id="shopBuildSetSummary"><div class="hint">阵营套装（当前整套含尾翼；2/3/4 件；只读，不计算 DPS；来自 gearExtras.sets）</div>' + shopBuildSetSummaryHtml(shopBuildCurrentGearAll()) + '</div>' +
     '<div class="shopCard"><div class="hint">模式</div>' +
     '<div class="formRow"><label>生成方式</label><select onchange="shopBuildMode=this.value;shopBuildPreview=null;shopRender()">' +
     '<option value="combo"' + (shopBuildMode === 'combo' ? ' selected' : '') + '>按目标筛选生成（多选共鸣/纹章目标，推荐符文）</option>' +
     '<option value="upgrade"' + (shopBuildMode === 'upgrade' ? ' selected' : '') + '>升级当前配装（保留当前符文与纹章）</option></select></div>';
   if (shopBuildMode === 'upgrade') {
-    html += '<div class="hint">沿用当前 ' + gearCount + ' 件装备的底材、外观、apex 与当前 ' + runeCount + ' 枚符文，把品质拉到 ' + shopMaxGrade() + '、强化 +' + shopMaxEnhance() + '、词条 roll 拉到 ' + shopRollMax() + '，并设为当前装备。必须符文只对「按目标筛选生成」生效，本模式保留当前符文。</div>' +
+    html += '<div class="hint">沿用当前 ' + gearCount + ' 件主装备的底材、外观、apex 与当前 ' + runeCount + ' 枚符文（按实际孔位：神器武器 ' + shopRuleNumber('artifactSocketMax', 5) + ' 孔、普通装备 ' + shopRuleNumber('plainSocketMax', 3) + ' 孔），把品质拉到 ' + shopMaxGrade() + '、强化 +' + shopMaxEnhance() + '、词条 roll 拉到 ' + shopRollMax() + '，并设为当前装备。必须符文只对「按目标筛选生成」生效，本模式保留当前符文。尾翼（第 5 槽）保持当前不变并由 equip=true 保留。</div>' +
       '<div class="shopActions"><button ' + (shopWriteBlocked() ? 'disabled' : '') + ' onclick="shopBuildPreviewBuild()">生成预览</button></div></div>';
   } else {
-    html += '<div class="hint">先选目标，再生成。可多选共鸣，也可直接设定任意纹章的 2/4/6 件羁绊；下方还能按装备锁定必须带的基础符文。基础符文（可选按目标推荐）、额外纹章和纹章十会一起补齐目标，装备词条沿用当前配装并拉满 roll。下方「马上要凑齐」会列出当前配装差 1-2 件的共鸣/羁绊，点击即可加入并生成预览。</div></div>';
+    html += '<div class="hint">先选目标，再生成。可多选共鸣，也可直接设定任意纹章的 2/4/6 件羁绊；下方还能按装备锁定必须带的基础符文。基础符文（可选按目标推荐）、额外纹章和纹章十会一起补齐目标，装备词条沿用当前配装并拉满 roll。目标容量按实际孔位计算（神器武器 ' + shopRuleNumber('artifactSocketMax', 5) + ' 孔、普通装备 ' + shopRuleNumber('plainSocketMax', 3) + ' 孔），尾翼默认保留当前；可在下方「目标套装 / 尾翼」新建或调整。下方「马上要凑齐」会列出当前配装差 1-2 件的共鸣/羁绊，点击即可加入并生成预览。</div></div>';
     const comboListHtml = shopBuildComboListHtml(activeIds);
     const selectedHtml = selectedCombos.length ? selectedCombos.map(o =>
       '<div class="lineText"><span class="pill">' + esc(o.n) + '</span> ' + esc(o.d) +
@@ -2764,12 +3620,13 @@ function shopRenderBuild() {
       '<div class="buildComboList" id="shopBuildComboList">' + comboListHtml + '</div>' +
       '<div class="hint" style="margin-top:8px">已选共鸣</div>' + selectedHtml +
       runeReqHtml +
-      '<div class="hint"><label><input type="checkbox" ' + (shopBuildRecommendBases ? 'checked' : '') + ' onchange="shopBuildToggleRecommendBases(this.checked)"> 按目标智能推荐基础符文（只影响未锁定的孔位；尽量不重复，可在预览中逐枚更换；关闭则沿用当前基础符文）</label>' +
+      '<div class="hint"><label><input type="checkbox" ' + (shopBuildRecommendBases ? 'checked' : '') + ' onchange="shopBuildToggleRecommendBases(this.checked)"> 按目标智能推荐基础符文（只影响未锁定的孔位；尽量不重复，可在预览中逐枚更换；满足目标后优先纳入倍率符文；关闭则沿用当前基础符文）</label>' +
       (manualBaseCount ? ' <span>已手动更换 ' + manualBaseCount + ' 枚基础符文</span> <button type="button" class="buildRuneChoiceBtn" data-tip-title="恢复自动基础符文" data-tip="' + shopAttr('清除所有手动更换的基础符文，恢复自动推荐或当前配装，并按当前目标重新规划。') + '" onclick="shopBuildClearBaseOverrides()">恢复自动</button>' : '') + '</div>' +
       '<div class="hint" style="margin-top:8px">目标纹章数/羁绊（2/4/6 件；所选共鸣会抬高对应要求，下拉可继续提高）</div>' + crestHtml +
       '<div class="hint">当前目标：' + esc(targetText) + '；符文效果：' + esc(effectLabel) + '。基础符文提供本体纹章，' + gearCount + ' 个纹章十 + ' + runeCount + ' 个额外纹章补齐缺口。每个纹章最多按 6 件上限计算，规划会尽量避免溢出。 <button type="button" class="tipInfo" aria-label="纹章上限说明" data-tip-title="纹章上限保护" data-tip="' + shopAttr(crestCapTip) + '">?</button></div>' +
       '<div class="shopActions"><button ' + (shopWriteBlocked() ? 'disabled' : '') + ' onclick="shopBuildPreviewBuild()">按目标生成预览</button> <button data-tip-title="清空目标" data-tip="' + shopAttr('清空目标共鸣和纹章数目标，不影响已指定的必须符文') + '" onclick="shopBuildClearTargets()">清空目标</button></div>' +
       '</div>';
+    html += shopBuildSetTargetCardHtml();
     const suggestions = shopBuildSuggestions(counts);
     const suggestionsTip = '根据当前配装，列出差 1–2 件就能激活的共鸣或纹章数羁绊。\n点击右侧按钮会把对应目标加入并立即生成预览；悬停每一行可查看完整效果和当前缺口。';
     let suggestionsHtml = '<div class="shopCard" id="shopBuildSuggestions"><div class="hint">马上要凑齐（按当前配装；点击会加入目标并生成预览） <button type="button" class="tipInfo" aria-label="马上要凑齐说明" data-tip-title="马上要凑齐" data-tip="' + shopAttr(suggestionsTip) + '">?</button></div>';
@@ -2804,6 +3661,8 @@ function shopRenderBuild() {
     const overflow = shopBuildOverflowInfo(plan);
     const activeStrategy = plan.crestStrategy || shopBuildCrestStrategy;
     let previewHtml = '<div class="shopCard" id="shopBuildPreview"><div class="hint">预览</div>';
+    const gameWarnings = (typeof shopBdGameWarningsForSpec === 'function') ? shopBdGameWarningsForSpec(plan.spec) : [];
+    if (gameWarnings.length && typeof shopBdWarningsHtml === 'function') previewHtml += shopBdWarningsHtml(gameWarnings);
     if ((plan.combos || []).length) {
       previewHtml += '<div class="hint">目标共鸣</div>' + plan.combos.map(c =>
         '<div class="lineText"><span class="pill">' + esc(c.n) + '</span> ' + esc(c.d) + '</div>').join('');
@@ -2825,11 +3684,12 @@ function shopRenderBuild() {
     }).join(' / ');
     previewHtml += '<div class="hint">纹章十：' + (crest10Html || '不变') + '</div>';
     if (plan.newRunes) {
-      const runeHeadingTip = '每枚推荐符文都可以悬停查看基础符文的类型、本体纹章和完整等级效果。\n非必须符文可以点「更换」选择替代；选择后目标和纹章分配会重新计算。\n智能推荐会尽量避开同名基础符文，并优先满足目标和 6 件上限；具体强度/联动可对照悬停效果自行更换。';
+      const runeHeadingTip = '每枚推荐符文都可以悬停查看基础符文的类型、本体纹章和完整等级效果。\n非必须符文可以点「更换」选择替代；选择后目标和纹章分配会重新计算。\n智能推荐会尽量避开同名基础符文，并优先满足目标和 6 件上限；目标满足后最多优先纳入 2 枚与当前武器适配的倍率符文（不模拟具体倍率收益，仅作搭配建议），具体强度/联动可对照悬停效果自行更换。';
       previewHtml += '<div class="hint">推荐符文（' + runeCount + ' 枚） <button type="button" class="tipInfo" aria-label="推荐符文说明" data-tip-title="推荐符文" data-tip="' + shopAttr(runeHeadingTip) + '">?</button></div>';
       previewHtml += plan.runes.map((r, i) => {
-        const slot = shopSlotIds()[Math.floor(i / socketMax)] || '';
-        const positionIndex = i % socketMax;
+        const at = shopBuildRuneSlotIndex(i);
+        const slot = at ? at.slot : '';
+        const positionIndex = at ? at.position : i;
         const requiredCount = ((plan.runeRequired && plan.runeRequired[slot]) || []).length;
         const must = positionIndex < requiredCount;
         const freeIndex = positionIndex - requiredCount;
@@ -2844,7 +3704,7 @@ function shopRenderBuild() {
           (manual ? '<span class="pill">手动</span> ' : '') +
           esc(shopRuneSpecLabel(r));
         if (!must) {
-          row += ' <button type="button" class="buildRuneChoiceBtn" data-tip-title="' + shopAttr(pickerOpen ? '收起基础符文选择器' : '更换基础符文') + '" data-tip="' + shopAttr(pickerOpen ? '收起当前基础符文选择器，保留已经改好的选择。' : '打开基础符文选择器，可按名称、类型、纹章搜索，并逐个悬停查看效果。选择后预览会重新规划。') + '" onclick="shopBuildSetBasePicker(\'' + shopAttr(slot) + '\',' + freeIndex + ')">' + (pickerOpen ? '收起' : '更换') + '</button>';
+          row += ' <button type="button" class="buildRuneChoiceBtn" data-tip-title="' + shopAttr(pickerOpen ? '收起基础符文选择器' : '更换基础符文') + '" data-tip="' + shopAttr(pickerOpen ? '收起当前基础符文选择器，保留已经改好的选择。' : '打开基础符文选择器，可按分类、纹章、名称搜索与排序，并逐个悬停查看效果。选择后预览会重新规划。') + '" onclick="shopBuildSetBasePicker(\'' + shopAttr(slot) + '\',' + freeIndex + ')">' + (pickerOpen ? '收起' : '更换') + '</button>';
           if (manual) row += ' <button type="button" class="buildRuneChoiceBtn" data-tip-title="恢复自动基础符文" data-tip="' + shopAttr('清除这一孔的手动选择，恢复自动推荐或当前基础符文，并重新规划。') + '" onclick="shopBuildClearBaseOverride(\'' + shopAttr(slot) + '\',' + freeIndex + ')">恢复自动</button>';
         }
         row += '</div>';
@@ -2854,6 +3714,15 @@ function shopRenderBuild() {
     } else {
       previewHtml += '<div class="hint">克隆当前符文（' + runeCount + ' 枚）</div>' + plan.runes.map(r => '<span class="pill">' + esc(shopRuneLabel(r)) + '</span>').join('');
     }
+    const wingModeLabel = plan.wingNew ? '新建' : (plan.setInfo && plan.setInfo.wingChanged ? '套装调整' : '保留当前');
+    previewHtml += '<div class="hint" style="margin-top:10px">尾翼（第 5 槽，' + wingModeLabel + '）</div>' +
+      '<div class="lineText"><span class="pill">尾翼</span> ' + esc(shopBuildWingLabel(plan.wing, plan.wingUid)) + '</div>' +
+      '<div class="hint">' + (plan.wingNew ? '将追加 1 件新尾翼并装入第 5 槽（旧尾翼保留）；' : '') +
+      '4 件主装备照常生成；写入使用 equip=true 更新实际携带部位。尾翼 0 孔、不能 Apex/纹章十，不计入纹章分配与目标容量。</div>' +
+      (plan.setInfo ? '<div class="hint">目标套装：' + esc(plan.setInfo.name) + ' ' + plan.setInfo.tier + ' 件（尾翼 ' + plan.setInfo.wingCount + ' 件 + ' +
+        esc(plan.setInfo.mainSlots.map(shopSlotName).join('、') || '无') + '）</div>' : '') +
+      '<div class="hint" style="margin-top:10px">目标方案套装（2/3/4 件；只读，不计算 DPS；来自 gearExtras.sets）</div>' +
+      shopBuildSetSummaryHtml(shopBuildPlanGearAll(plan), {compareCounts: currentSetCounts, emptyText: '目标方案没有阵营套装部件，2/3/4 件效果均不会激活。'});
     const resultCrestHtml = Object.entries(finalCounts).sort((a, b) => b[1] - a[1]).map(([id, n]) => {
       const info = shopBuildCrestTip(id);
       const tip = '当前结果：' + shopCrestName(id) + ' ×' + n + '\n\n' + (info.body || '');
@@ -2891,7 +3760,8 @@ function shopRenderBuild() {
       previewHtml += '<div class="buildCapWarn"><div class="hint">注意：当前配装中存在超过 6 件上限的纹章，多出的件数不会增加羁绊。</div></div>';
     }
     previewHtml += '<details class="buildPlanText"><summary>文字版方案（可复制）</summary><textarea id="shopBuildPlanTextArea" readonly spellcheck="false" onclick="this.select()">' + esc(shopBuildPlanText(plan)) + '</textarea></details>';
-    previewHtml += '<div class="hint" style="margin-top:8px">将新增 ' + gearCount + ' 件装备与 ' + runeCount + ' 枚符文，旧装备与旧符文保留，并替换当前装备。写入前自动备份。</div>' +
+    previewHtml += '<div class="hint" style="margin-top:8px">将新增 ' + gearCount + ' 件主装备' + (plan.wingNew ? ' + 1 件新尾翼' : '') + '与 ' + runeCount + ' 枚符文，旧装备与旧符文保留，并替换当前 4 件主装备' +
+      (plan.wingNew ? '（尾翼第 5 槽换成新尾翼）' : (plan.setInfo && plan.setInfo.wingChanged ? '（尾翼第 5 槽的套装随目标调整）' : '（尾翼第 5 槽保留当前）')) + '。写入前自动备份。</div>' +
       '<div class="shopActions"><button onclick="shopBuildCopyText()">复制文字方案</button> <button ' + (shopWriteBlocked() ? 'disabled' : '') + ' onclick="shopBuildCommit()">确认写入</button> <button onclick="shopBuildPreview=null;shopRender()">取消</button></div></div>';
     html += previewHtml;
   }
@@ -2959,7 +3829,7 @@ function shopInit() {
   if (backup) backup.onclick = shopRequestBackup;
   const tabs = el('shopTabs');
   if (tabs) {
-    tabs.innerHTML = [['save', '存档'], ['warehouse', '高塔仓库'], ['create', '装备工坊'], ['runes', '符文工坊'], ['build', '一键流派'], ['perfect', '完美配装']]
+  tabs.innerHTML = [['save', '存档'], ['bd', '当前BD'], ['evolution', '进化装备'], ['warehouse', '高塔仓库'], ['create', '装备工坊'], ['runes', '符文工坊'], ['talents', '刻纹盘'], ['thralls', '魔仆'], ['meta', '养成'], ['looks', '角色外观'], ['throne', '王座'], ['build', '一键流派'], ['perfect', '完美配装']]
       .map(([id, name]) => '<button data-shop="' + id + '" onclick="shopSwitch(\'' + id + '\')">' + name + '</button>').join('');
   }
   shopUpdateEntry();

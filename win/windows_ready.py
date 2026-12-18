@@ -46,6 +46,7 @@ REQUIRED = [
     "work/update/fresh.json",
     "work/update/sync/spire_catalog.json",
     "work/update/sync/save_engine.py",
+    "work/update/sync/gear_evolution_rules.py",
     "work/update/sync/sync.py",
     "work/update/sync/pck.py",
     "work/update/sync/parse.py",
@@ -108,8 +109,13 @@ def run_command(cmd, cwd=None, env=None, capture=False, check=True, timeout=None
     rendered = " ".join(str(item) for item in cmd)
     print("> " + rendered)
     kwargs = {}
+    capture_file = None
     if capture:
-        kwargs["stdout"] = subprocess.PIPE
+        # A windowed PyInstaller EXE can deadlock when subprocess.PIPE is
+        # attached to its std handles.  Redirect to a real file handle instead;
+        # it still returns the same text for source and frozen commands.
+        capture_file = tempfile.TemporaryFile()
+        kwargs["stdout"] = capture_file
         kwargs["stderr"] = subprocess.STDOUT
     try:
         completed = subprocess.run(
@@ -120,20 +126,27 @@ def run_command(cmd, cwd=None, env=None, capture=False, check=True, timeout=None
             **kwargs,
         )
     except subprocess.TimeoutExpired:
+        if capture_file:
+            capture_file.close()
         if check:
             raise RuntimeError("命令超时: " + rendered)
         return 124, ""
     except OSError as exc:
+        if capture_file:
+            capture_file.close()
         if check:
             raise RuntimeError("无法执行 %s: %s" % (rendered, exc))
         return 127, str(exc)
 
     text = ""
     if capture:
+        capture_file.seek(0)
+        data = capture_file.read()
+        capture_file.close()
         encoding = "utf-8"
         if not (env and env.get("PYTHONIOENCODING")):
             encoding = locale.getpreferredencoding(False) or "utf-8"
-        text = (completed.stdout or b"").decode(encoding, errors="replace")
+        text = (data or b"").decode(encoding, errors="replace")
         if echo and text.strip():
             print(text.rstrip())
     if check and completed.returncode != 0:
@@ -351,6 +364,8 @@ def check_source_selftest(run, save_info, temp_dir):
         return
     env = os.environ.copy()
     env["PYTHONIOENCODING"] = "utf-8"
+    env["TEMP"] = str(temp_dir)
+    env["TMP"] = str(temp_dir)
     run_selftest(
         run, temp_dir, "source-selftest",
         [sys.executable, str(WIN / "forgeguide.py"), "--selftest", "--save", str(save_info["sourceCopy"])],
@@ -384,6 +399,8 @@ def check_build(run, args, temp_dir):
         run.warn("dependencies", "按 --skip-install 跳过安装")
     env = os.environ.copy()
     env["PYTHONIOENCODING"] = "utf-8"
+    env["TEMP"] = str(temp_dir)
+    env["TMP"] = str(temp_dir)
     code, output = run_command(
         [sys.executable, "-c",
          "import webview, PyInstaller\n"
@@ -408,6 +425,7 @@ def check_build(run, args, temp_dir):
             "--add-data", str(ROOT / "work/update/fresh.json") + ";.",
             "--add-data", str(ROOT / "work/update/sync/read.cjs") + ";.",
             "--hidden-import", "save_engine",
+            "--hidden-import", "gear_evolution_rules",
             "--hidden-import", "sync",
             "--hidden-import", "pck",
             "--hidden-import", "parse",
@@ -474,6 +492,8 @@ def check_frozen_selftest(run, exe, save_info, temp_dir, args):
     shutil.copy2(str(save_info["original"]), str(frozen_copy))
     env = os.environ.copy()
     env["PYTHONIOENCODING"] = "utf-8"
+    env["TEMP"] = str(temp_dir)
+    env["TMP"] = str(temp_dir)
     # Windowed EXE has no console; --report is the reliable result channel.
     run_selftest(
         run, temp_dir, "frozen-selftest",
@@ -540,6 +560,8 @@ def check_sync(run, exe, temp_dir, args, save_info):
     run.ok("game-pck", str(pck))
     env = os.environ.copy()
     env["PYTHONIOENCODING"] = "utf-8"
+    env["TEMP"] = str(temp_dir)
+    env["TMP"] = str(temp_dir)
     save_args = []
     if save_info and save_info.get("sourceCopy"):
         save_args = ["--save", str(save_info["sourceCopy"])]
@@ -623,7 +645,14 @@ def main(argv=None):
     started = time.time()
     run = Run()
     report_path = Path(args.report) if args.report else WIN / "dist" / "windows-report.json"
-    temp_dir = Path(tempfile.mkdtemp(prefix="forgeguide-windows-"))
+    # Keep the frozen one-file self-tests' extraction directory on the repo
+    # drive.  Some managed Windows environments block a packaged bootloader
+    # from creating its _MEI folder under the normal user TEMP, which shows up
+    # as "Could not create temporary directory!" even though the EXE itself is
+    # fine when launched normally.
+    temp_parent = WIN / ".tmp"
+    temp_parent.mkdir(parents=True, exist_ok=True)
+    temp_dir = Path(tempfile.mkdtemp(prefix="forgeguide-windows-", dir=str(temp_parent)))
     print("ForgeGuide Windows helper")
     print("repo:", ROOT)
     print("temp:", temp_dir)
@@ -659,6 +688,10 @@ def main(argv=None):
             print("临时目录保留:", temp_dir)
         else:
             shutil.rmtree(str(temp_dir), ignore_errors=True)
+            try:
+                temp_parent.rmdir()
+            except OSError:
+                pass
     return 0 if not run.errors else 1
 
 

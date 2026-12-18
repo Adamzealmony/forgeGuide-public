@@ -31,6 +31,10 @@ SEMANTIC_RULES = {
         "maxDamageReduction": 40.0,
     }
 }
+SEMANTIC_RULES["1.2.0"] = dict(SEMANTIC_RULES["1.1.4"])
+# 1.2.0's forge flow only offers apex / crest choices at +10.  Keep the old
+# +4 threshold for 1.1.x snapshots, but validate new 1.2.0 gear accordingly.
+SEMANTIC_RULES["1.2.0"]["apexMinEnhance"] = 10
 LEGACY_SLOT_NAMES = {
     "weapon": "武器",
     "head": "头盔",
@@ -251,6 +255,37 @@ def extract_rules(
             results["qualityScale"] = [float(x) for x in quality_scale]
         if legend_quality is not None:
             results["legendQuality"] = int(legend_quality)
+
+    # 1.2.0 socketing / enhancement breakthrough rules.  Older 1.1.x snapshots
+    # do not have these constants; the catalog omits them and the editors keep
+    # their legacy behaviour through explicit fallbacks.
+    enhance_caps = value(balance_q, "SPIRE_ENHANCE_CAPS", [])
+    if enhance_caps:
+        results["enhanceCaps"] = [int(x) for x in enhance_caps]
+    enhance_top = value(balance_q, "SPIRE_ENHANCE_TOP")
+    if enhance_top is not None:
+        results["enhanceTop"] = int(enhance_top)
+    for field, name, kind in (
+        ("enhancePastCost", "SPIRE_ENHANCE_PAST_COST", int),
+        ("enhancePastCostStep", "SPIRE_ENHANCE_PAST_COST_STEP", float),
+        ("enhancePastGrowth", "SPIRE_ENHANCE_PAST_GROWTH", float),
+        ("enhancePoints", "SPIRE_ENHANCE_POINTS", int),
+        ("plainSocketMax", "PLAIN_MAX", int),
+        ("artifactSocketMax", "ARTIFACT_MAX", int),
+        ("socketArtifactScale", "PUNCH_ARTIFACT_RATE", float),
+    ):
+        source = spire_gear_q if name in ("PLAIN_MAX", "ARTIFACT_MAX", "PUNCH_ARTIFACT_RATE") else balance_q
+        found = value(source, name)
+        if found is not None:
+            results[field] = kind(found)
+    for field, name in (
+        ("socketCosts", "PUNCH_COST"),
+        ("socketOdds", "PUNCH_ODDS"),
+        ("socketGradeScale", "PUNCH_GRADE_RATE"),
+    ):
+        found = value(spire_gear_q, name)
+        if found is not None:
+            results[field] = found
 
     results.update(semantic)
     return results

@@ -16,6 +16,7 @@ CREST_IDS = [
     "harvest", "orbit", "barrage", "blast", "beam", "curse", "chrono", "hatch",
     "golem", "wolf", "crow", "totem", "drake", "relic", "mimic", "undying",
     "pact", "echo", "holy", "tide", "gale", "meteor", "void",
+    "jotun",
 ]
 def block_lines(q: str, header_re: str):
     lines = q.splitlines()
@@ -201,6 +202,28 @@ def parse_crest_branches(q: str):
     }
 
 
+def parse_sets(q: str, translate):
+    """Parse the six faction sets (ids, slots and translated names)."""
+    if not q:
+        return {}
+    ids = qvalue.try_parse_const(q, "IDS", []) or []
+    slots = qvalue.try_parse_const(q, "SLOTS", []) or []
+    tiers = qvalue.try_parse_const(q, "TIERS", []) or []
+    result = {}
+    for set_id in ids:
+        set_id = str(set_id)
+        name = (translate("SPIRE_SET_" + set_id.upper()) or "").rstrip("\0") or set_id
+        mat = (translate("SPIRE_MAT_" + set_id.upper()) or "").rstrip("\0")
+        result[set_id] = {
+            "id": set_id,
+            "n": name,
+            "mat": mat,
+            "slots": slots,
+            "tiers": tiers,
+        }
+    return result
+
+
 def _n(value):
     v = round(float(value), 1)
     return str(int(v)) if abs(v - round(v)) < 0.000001 else str(v)
@@ -344,6 +367,7 @@ def build_catalog(
     crest_q=None,
     characters_q=None,
     character_passives_q=None,
+    spire_sets_q=None,
 ):
     if version is None:
         version = str(fresh.get("version") or "1.1.4")
@@ -351,7 +375,10 @@ def build_catalog(
     gem_meta = parse_gem_meta(gem_q)
     runes = {}
     for rune in fresh["groups"][0]:
-        if rune.get("g") == "倍率符文" or rune.get("k") in removed:
+        # 1.2.0 removed the old product-side filter: multiplier runes are a
+        # regular rune group in-game and must be selectable everywhere the
+        # catalog is used (rune workshop, gear workshop, perfect build, ...).
+        if rune.get("k") in removed:
             continue
         meta = gem_meta.get(rune["k"], {})
         runes[rune["k"]] = {
@@ -483,6 +510,7 @@ def build_catalog(
         "runes": runes,
         "characters": characters,
         "characterOrder": character_order,
+        "sets": parse_sets(spire_sets_q or "", translate),
         "spire": {
             "slots": rules["slots"],
             "slotNames": rules["slotNames"],
@@ -513,6 +541,22 @@ def build_catalog(
         },
     }
 
+    # The 1.2.0 forge gear uses two independent scales: ``grade`` (品质,
+    # 0-4) and ``rarity`` (稀有度, 0-4, the last one is 神话).  ``level``
+    # (0-10) and the optional GearEvolution ``evo`` block belong to the same
+    # forge gear.  The high-tower gear (spire.gear) keeps grade/enhance and
+    # has none of rarity/level/evo, but preserving unknown fields matters if
+    # either kind is edited.  Keep the labels/cap in the catalog so the UI
+    # does not hard-code game data.
+    rarity_labels = [
+        translate("RARITY_" + key) for key in ("WHITE", "BLUE", "PURPLE", "ORANGE", "RED")
+    ]
+    if all(rarity_labels):
+        catalog["spire"]["rarityNames"] = rarity_labels
+    max_level = re.search(r"\b57 MAX_LEVEL 84 28 (\d+)", items_q or "")
+    if max_level:
+        catalog["spire"]["maxForgeLevel"] = int(max_level.group(1))
+
     for field in (
         "lineDamage", "lineSpeed", "enhanceDamage", "enhanceLife",
         "armourLifeScale", "heroBaseLife", "meleeDamageTaken",
@@ -520,6 +564,9 @@ def build_catalog(
         "maxDamageReduction", "plainRate", "weaponBase", "legendEffects",
         "plainDamage", "strikeShare", "comboHits", "baseTraits",
         "actionTiming", "actionBaseCooldown", "reactionCooldown",
+        "enhanceCaps", "enhanceTop", "enhancePastCost", "enhancePastCostStep",
+        "enhancePastGrowth", "enhancePoints", "plainSocketMax", "artifactSocketMax",
+        "socketCosts", "socketOdds", "socketGradeScale", "socketArtifactScale",
     ):
         if field in rules:
             catalog["spire"][field] = rules[field]

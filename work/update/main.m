@@ -129,6 +129,14 @@ static OSStatus shortcut(EventHandlerCallRef ref,EventRef ev,void *context){
   NSString *name=body[@"name"];
   if(![name isKindOfClass:NSString.class])name=@"";
   [self runSaveArgs:@[@"--restore",name] input:nil completion:^(NSString *json){[self.web evaluateJavaScript:[NSString stringWithFormat:@"refreshSave(%@)",json] completionHandler:nil];}];
+ }else if([action isEqualToString:@"liveBackup"]){
+  id spec=body[@"spec"];
+  if(![NSJSONSerialization isValidJSONObject:spec]){
+   [self.web evaluateJavaScript:@"refreshLiveBackup({ok:false,error:\"写入内容无效\"})" completionHandler:nil];
+   return;
+  }
+  NSData *d=[NSJSONSerialization dataWithJSONObject:spec options:0 error:nil];
+  [self runSaveArgs:@[@"--live-backup"] input:d completion:^(NSString *json){[self.web evaluateJavaScript:[NSString stringWithFormat:@"refreshLiveBackup(%@)",json] completionHandler:nil];}];
  }else if([action isEqualToString:@"backup"]){
   [self runSaveArgs:@[@"--backup"] input:nil completion:^(NSString *json){[self.web evaluateJavaScript:[NSString stringWithFormat:@"refreshBackup(%@)",json] completionHandler:nil];}];
  }
