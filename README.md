@@ -1,14 +1,24 @@
 # ForgeGuide
 
-Unofficial offline guide, high-tower workshop and save workbench for **GEARSMITH** on macOS and Windows.
+Unofficial offline guide, high-tower workshop and save workbench for **GEARSMITH** on macOS and Windows. The current release, **v1.11.0**, targets **GEARSMITH 1.2.0**.
 
-The tool shows the game's runes, legendary gear, weapon unlocks, combo resonances and crest effects, and provides a local high-tower workshop for reading the game save, browsing the warehouse, previewing new gear/runes and planning a target-driven loadout. The high-tower workshop entry requires the current save's `spire.best_floor` to be at least **200**.
+The app includes 17 guide pages (runes, gear, weapon unlocks, combo resonances, crests, artifacts, wings, thralls, spire talents, sets and extra 1.2.0 reference pages) and a 13-tab high-tower workshop. It reads your local save, shows the complete loadout including the fifth wing slot, and prepares validated save edits with preview, automatic backup and a read-back check. Worksite features include the Current Build editor, gear/rune forges, Evolution equipment, one-click target builds, Perfect Build templates and the live-backup restore flow.
 
-> This is an unofficial fan project. GEARSMITH and its game content belong to their respective rights holders. See [NOTICE](NOTICE). The repository contains tool source code, not the game PCK, extracted game files or player save data.
+> The old 200-floor workshop gate has been removed. The workshop is available whenever a save can be read. This is an unofficial fan project: GEARSMITH and its game content belong to their respective rights holders. See [NOTICE](NOTICE). The repository contains tool source code, not the game PCK, extracted game files or player save data.
 
 ## Download
 
-See the [Releases](https://github.com/Adamzealmony/forgeGuide-public/releases) page for ready-to-use macOS and Windows builds and the illustrated feature guide. Release builds may include a generated offline guide snapshot; see the release notes and [NOTICE](NOTICE).
+See the [Releases](https://github.com/Adamzealmony/forgeGuide-public/releases) page for ready-to-use macOS and Windows builds and the feature guide. Release builds may include a generated offline guide snapshot; see the release notes and [NOTICE](NOTICE).
+
+## What changed in v1.11.0 (GEARSMITH 1.2.0)
+
+- **1.2.0 data and rules**: 1261 runes (including 548 multiplier runes), 19 artifacts, 43 wings, 10 thralls + 26 thrall runes, 395 spire talent nodes and 6 sets; 17 guide pages and 13 workshop tabs.
+- **Current Build**: five-slot overview, warehouse swap, in-place editing of equipped gear, live crest/combo/set checks and loadout-only writes.
+- **Fifth wing slot**: wings are read, counted for their two built-in crests and set pieces, and can be chosen in the Perfect Build page (defaults to the currently equipped wing; 43 bases, six sets).
+- **Perfect Build**: static set bonuses are included (2-piece stats, Crystal 4-piece crit damage, Minotaur 2-piece life, Bloodmoon 4-piece low-life attack speed); artifact base search is included. Multiplier-rune effects and triggered 3/4-piece set effects are explicitly listed as not modeled rather than guessed.
+- **One-click target build**: target set + 2/3/4 pieces auto-allocation, current-wing set edit or generating a new target-set wing, weapon-class `fits` filtering, and multiplier-rune preference in auto recommendations.
+- **Live apply**: while the game is running, confirming a write produces a validated `backups/legacy-YYYYMMDD-HHMMSS.cfg` instead of rewriting the live save. Restore it from the game's main menu → Save Backups → select it → Restore, then click Refresh in ForgeGuide. (The restore UI flow has not been manually confirmed in the game yet; the resume/refresh button still requires the game to be closed.)
+- **Save safety**: 1.2.0 fields are validated, 1.1.6 saves are read-only, invalid candidates are rejected before any backup is produced.
 
 ## Source layout
 
@@ -29,6 +39,10 @@ bash build.sh
 ```
 
 The generated `work/update/fresh.json` and `work/update/sync/spire_catalog.json` are ignored by git. See [docs/BUILD.md](docs/BUILD.md) for Windows and test details.
+
+## Model limits
+
+Perfect Build's damage preview is a partial estimate intended for relative comparison. Multiplier-rune effects (548 runes / 545 distinct effects), triggered 3/4-piece set effects, some actions, marks, summons and legendary/trait effects are not modeled; the app lists the covered and uncovered categories in its collapsible panels. The in-game restore step for live apply is implemented but requires a manual real-game confirmation.
 
 ## License
 
