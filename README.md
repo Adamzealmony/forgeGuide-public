@@ -1,14 +1,22 @@
 # ForgeGuide
 
-Unofficial offline guide, high-tower workshop and save workbench for **GEARSMITH** on macOS and Windows. The current release, **v1.11.0**, targets **GEARSMITH 1.2.0**.
+Unofficial offline guide, high-tower workshop and save workbench for **GEARSMITH** on macOS and Windows. The current release, **v1.11.1**, targets **GEARSMITH 1.2.0**.
 
-The app includes 17 guide pages (runes, gear, weapon unlocks, combo resonances, crests, artifacts, wings, thralls, spire talents, sets and extra 1.2.0 reference pages) and a 13-tab high-tower workshop. It reads your local save, shows the complete loadout including the fifth wing slot, and prepares validated save edits with preview, automatic backup and a read-back check. Worksite features include the Current Build editor, gear/rune forges, Evolution equipment, one-click target builds, Perfect Build templates and the live-backup restore flow.
+The app includes 19 guide pages (runes, legendary gear, weapon unlocks, combo resonances, crests, artifacts, wings, thralls, spire talents, sets, normal equipment, material variants and extra 1.2.0 reference pages) and a 13-tab high-tower workshop. It reads your local save, shows the complete loadout including the fifth wing slot, and prepares validated save edits with preview, automatic backup and a read-back check. Worksite features include the Current Build editor, gear/rune forges, Evolution equipment, one-click target builds, Perfect Build templates and the live-backup restore flow.
 
 > The old 200-floor workshop gate has been removed. The workshop is available whenever a save can be read. This is an unofficial fan project: GEARSMITH and its game content belong to their respective rights holders. See [NOTICE](NOTICE). The repository contains tool source code, not the game PCK, extracted game files or player save data.
 
 ## Download
 
 See the [Releases](https://github.com/Adamzealmony/forgeGuide-public/releases) page for ready-to-use macOS and Windows builds and the feature guide. Release builds may include a generated offline guide snapshot; see the release notes and [NOTICE](NOTICE).
+
+## What changed in v1.11.1
+
+- **Searchable selection drawers**: equipment base, clone, wing, crest and enhancement dropdowns are now searchable drawers; rows are clearly marked 普通 / 传说 / 神器 / 材质变体 / 下架. Legendary bases are visible by default in the gear workshop; picking a legendary base or material variant in Perfect Build turns on the matching allow toggle.
+- **Base stats everywhere**: damage, attack speed, reach, projectile speed, crit chance, crit damage, life, move speed, dash cooldown, damage taken, gold find and pierce are shown in the codex, warehouse list/detail, Current Build, Perfect Build, one-click build, base drawers and Evolution cards.
+- **Codex expanded to 19 pages**: added 85 normal equipment entries and 510 material-variant entries (with slot filters, stats, traits and high-tower availability notes); weapon-unlock pages now list legendary weapon stats and base/advanced base stats; the 10 thralls show their per-grade attack/speed/growth/socket ranges.
+- **Legendary effects and unnatural-grade hints**: legendary/artifact/wing effect text is shown across the workshop; legendary bases below epic (3) and artifacts below legendary (4) get non-blocking warnings.
+- **Evolution page**: fixed the rarity dropdown text being clipped to an arrow-only control (now wide enough to show 普通/精良/稀有/史诗/神话).
 
 ## What changed in v1.11.0 (GEARSMITH 1.2.0)
 
