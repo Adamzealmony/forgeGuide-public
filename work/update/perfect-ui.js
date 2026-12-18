@@ -1172,9 +1172,11 @@ function shopPerfectBaseSearchHtml(gi, state, calc) {
   const body = search.rows.map(row => {
     const delta = shopPerfectDelta(row.scenarioDps, currentStats.scenarioDps);
     const current = row.key === currentKey;
+    const stats = shopBaseStatsText(row.item);
     return '<tr' + (current ? ' class="on"' : '') + '><td title="' +
       shopAttr([row.item.kindName, row.item.trait, row.item.legendText].filter(Boolean).join("\n")) + '">' +
-      '<b>' + esc(row.item.n) + '</b><br><small>' + esc(row.item.kindName || "") + (row.item.legend ? " · 传说" : "") + (artifacts[row.key] ? " · 神器" : "") + '</small></td>' +
+      '<b>' + esc(row.item.n) + '</b><br><small>' + esc(row.item.kindName || "") + (row.item.legend ? " · 传说" : "") + (artifacts[row.key] ? " · 神器" : "") +
+      (stats ? '<br>基础属性：' + esc(stats) : '') + '</small></td>' +
       '<td>' + shopPerfectFmt(row.scenarioDps, 0) + '</td>' +
       '<td>' + shopPerfectFmt(row.ehp, 0) + '</td>' +
       '<td>' + (delta || "-") + '</td>' +
@@ -2406,12 +2408,15 @@ function shopPerfectWingEditorHtml(gi, state) {
   const item = shopPerfectItem(gear.base) || {};
   const crests = (item.crests || []).map(shopPerfectCrestName).filter(Boolean);
   const lines = [item.trait, item.legendText].filter(Boolean).join("；");
+  const stats = shopBaseStatsText(item);
   return '<div class="perfectGear" id="perfectGearCard-' + gi + '">' +
     '<div class="perfectGearHead"><div class="perfectGearTitle"><b>尾翼 · 第 5 槽</b><span>' + esc(item.n || gear.base) + '</span></div>' +
     '<div class="perfectGearBadges"><i class="pill">' + esc(shopGradeName(3)) + ' +0</i><i class="pill">0 孔</i><i class="pill">不参与词条 / Apex</i></div></div>' +
     '<div class="hint">尾翼固定史诗 +0、0 孔，没有词条槽；自带纹章会计入纹章 / 共鸣计数。尾翼底材与传说特效暂不进入 DPS，仍以游戏内表现与实测为准。</div>' +
+    (stats ? '<div class="hint">基础属性：' + esc(stats) + '</div>' : '') +
     '<div class="perfectFormGrid">' +
-      '<label class="perfectField"><span>尾翼底材</span><select onchange="shopPerfectSetBase(' + gi + ',this.value)">' + shopPerfectBaseOptionsHtml(gi, state) + '</select></label>' +
+      '<div class="perfectField"><span>尾翼底材</span><button type="button" class="perfectRunePick" onclick="shopBaseDrawerOpen(\'perfectBase\',' + gi + ')">' +
+        esc(item.n || gear.base) + '<span class="hint">' + esc(shopBaseDrawerBadgeText(item)) + ' · 从抽屉选择…</span></button></div>' +
       '<label class="perfectField"><span>阵营套装</span><select onchange="shopPerfectSetGearSet(' + gi + ',this.value)">' + shopPerfectSetOptionsHtml(gi, state) + '</select></label>' +
     '</div>' +
     (crests.length ? '<div class="hint">自带纹章：' + esc(crests.join("、")) + '</div>' : '') +
@@ -2438,8 +2443,8 @@ function shopPerfectGearEditorHtml(gi, state, calc, levelByRune, triggerByRune) 
     '<span class="hint">只按基础属性与当前词条/符文；底材特性未计入（静态传说生命除外），武器只比同类别</span></div>' +
     shopPerfectBaseSearchHtml(gi, state, calc);
   html += '<div class="perfectFormGrid">';
-  html += '<label class="perfectField"><span>底材</span><select onchange="shopPerfectSetBase(' + gi + ',this.value)">' +
-    shopPerfectBaseOptionsHtml(gi, state) + '</select></label>';
+  html += '<div class="perfectField"><span>底材</span><button type="button" class="perfectRunePick" onclick="shopBaseDrawerOpen(\'perfectBase\',' + gi + ')">' +
+    esc(item ? item.n : gear.base) + '<span class="hint">' + esc(shopBaseDrawerBadgeText(item || {})) + ' · 从抽屉选择…</span></button></div>';
   html += '<label class="perfectField"><span>外观</span><select onchange="shopPerfectSetLook(' + gi + ',this.value)">' +
     shopPerfectLookOptionsHtml(gi, state) + '</select></label>';
   html += '<label class="perfectField"><span>自定义名称</span><input type="text" maxlength="' +
@@ -2453,14 +2458,18 @@ function shopPerfectGearEditorHtml(gi, state, calc, levelByRune, triggerByRune) 
   const enhanceOptions = [];
   for (let step = 0; step <= Math.min(enhanceMax, 30); step++) enhanceOptions.push('<option value="' + step + '"' + (Number(gear.enhance) === step ? " selected" : "") + '>+' + step + '</option>');
   if (Number(gear.enhance) > Math.min(enhanceMax, 30)) enhanceOptions.push('<option value="' + Number(gear.enhance) + '" selected>+' + Number(gear.enhance) + '</option>');
-  html += '<label class="perfectField"><span>强化</span><select onchange="shopPerfectSetEnhance(' + gi + ',this.value)">' + enhanceOptions.join("") + '</select></label>';
+  const curEnhance = Number(gear.enhance);
+  html += '<div class="perfectField"><span>强化</span><button type="button" class="perfectRunePick" onclick="shopOptionDrawerOpen(\'perfectEnhance\',' + gi + ')">+' + esc(Number.isFinite(curEnhance) ? curEnhance : 0) +
+    '<span class="hint">上限 +' + esc(enhanceMax) + ' · 从抽屉选择…</span></button></div>';
   html += '<label class="perfectField"><span>阵营套装</span><select onchange="shopPerfectSetGearSet(' + gi + ',this.value)">' + shopPerfectSetOptionsHtml(gi, state) + '</select></label>';
   html += '<label class="perfectField"><span>Apex</span><select onchange="shopPerfectSetApex(' + gi + ',this.value)">' +
     shopPerfectApexOptionsHtml(gi, state) + '</select></label>';
-  html += '<label class="perfectField"><span>纹章十</span><select onchange="shopPerfectSetCrest10(' + gi + ',this.value)">' +
-    shopPerfectCrestOptionsHtml(gear.crest10, true) + '</select></label>';
+  html += '<div class="perfectField"><span>纹章十</span><button type="button" class="perfectRunePick" onclick="shopOptionDrawerOpen(\'perfectCrest10\',' + gi + ')">' +
+    esc(gear.crest10 ? shopCrestName(gear.crest10) : '（无）') + '<span class="hint">' + esc(gear.crest10 || '未选择') + ' · 从抽屉选择…</span></button></div>';
   html += '</div>';
   if (item) {
+    const stats = shopBaseStatsText(item);
+    if (stats) html += '<div class="hint">基础属性：' + esc(stats) + '</div>';
     const hint = [item.trait, item.legendText].filter(Boolean).join("；");
     if (hint) html += '<div class="hint">' + esc(hint) + '</div>';
   }
@@ -2511,8 +2520,8 @@ function shopPerfectGearEditorHtml(gi, state, calc, levelByRune, triggerByRune) 
         esc(base ? base.n : "选择符文") + '<span class="hint">更换…</span></button></div>' +
       '<div class="perfectRuneFields">' +
       (hasCrest
-        ? '<label class="perfectField"><span>额外纹章</span><select onchange="shopPerfectSetRune(' + gi + ',' + ri + ',\'crest\',this.value)">' +
-          shopPerfectCrestOptionsHtml(rune.crest, true) + '</select></label>'
+        ? '<div class="perfectField"><span>额外纹章</span><button type="button" class="perfectRunePick" onclick="shopOptionDrawerOpen(\'perfectRuneCrest\',' + gi + ',' + ri + ')">' +
+          esc(rune.crest ? shopCrestName(rune.crest) : '（无）') + '<span class="hint">' + esc(rune.crest || '未选择') + ' · 从抽屉选择…</span></button></div>'
         : '<div class="hint">该品质没有额外纹章</div>') +
       (hasEffect
         ? '<label class="perfectField"><span>效果</span><select onchange="shopPerfectSetRune(' + gi + ',' + ri + ',\'effect\',this.value)">' +
@@ -2520,8 +2529,8 @@ function shopPerfectGearEditorHtml(gi, state, calc, levelByRune, triggerByRune) 
         : '<div class="hint">该品质没有传说效果</div>') +
       '</div>' +
       (hasEffect && rune.effect === any
-        ? '<label class="perfectField"><span>指定纹章</span><select onchange="shopPerfectSetRune(' + gi + ',' + ri + ',\'effect_crest\',this.value)">' +
-          shopPerfectCrestOptionsHtml(rune.effect_crest, true) + '</select></label>'
+        ? '<div class="perfectField"><span>指定纹章</span><button type="button" class="perfectRunePick" onclick="shopOptionDrawerOpen(\'perfectRuneEffectCrest\',' + gi + ',' + ri + ')">' +
+          esc(rune.effect_crest ? shopCrestName(rune.effect_crest) : '（无）') + '<span class="hint">' + esc(rune.effect_crest || '未选择') + ' · 从抽屉选择…</span></button></div>'
         : "") +
       (base && base.a && base.a.length
         ? '<div class="hint">本体纹章：' + esc(base.a.join("、")) + (base.fits && base.fits !== "all" ? "；限制：" + esc(base.fits) : "") + '</div>'

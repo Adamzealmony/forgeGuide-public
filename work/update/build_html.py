@@ -14,14 +14,23 @@ def _stats_text(stats):
         "damage": "伤害", "attack_speed": "攻速", "projectile_speed": "弹速",
         "move_speed": "移速", "dash_cooldown": "闪避冷却", "max_hp": "生命",
         "health": "生命", "armor": "护甲", "crit": "暴击", "luck": "幸运",
-        "damage_pct": "伤害", "def_pct": "防御",
+        "damage_pct": "伤害", "def_pct": "防御", "reach": "攻击距离",
+        "crit_chance": "暴击率", "crit_damage": "暴击伤害", "life": "生命",
+        "damage_taken": "受到伤害", "gold_find": "金币掉落", "pierce": "穿透",
     }
+    percent = {"crit_chance", "crit_damage", "move_speed", "damage_taken", "dash_cooldown", "gold_find"}
     parts = []
     for key, value in (stats or {}).items():
         label = names.get(key, key)
-        if isinstance(value, float) and value.is_integer():
-            value = int(value)
-        parts.append(label + " " + str(value))
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            parts.append(label + " " + str(value))
+            continue
+        text = str(int(number)) if number.is_integer() else str(round(number, 2))
+        if key in percent:
+            text = ("+" if number > 0 else "") + text + "%"
+        parts.append(label + " " + text)
     return " · ".join(parts) or "—"
 
 
@@ -53,6 +62,32 @@ def _extra_guide_groups(catalog):
     groups.append(wings)
     # 7. Thralls (10 kinds + 26 runes)
     thralls = catalog.get("thralls") or {}
+    def _range_text(pair, suffix=""):
+        pair = pair or [0, 0]
+        def one(v):
+            v = float(v)
+            return str(int(v)) if v.is_integer() else ("%.2f" % v).rstrip("0").rstrip(".")
+        return one(pair[0]) + "–" + one(pair[-1]) + suffix
+    thrall_grades = thralls.get("grades") or []
+    thrall_grade_stats = []
+    for grade in thrall_grades:
+        thrall_grade_stats.append(
+            (grade.get("name") or str(grade.get("id"))) + "：攻击 " + _range_text(grade.get("atk"), "%") +
+            " · 攻速 " + _range_text(grade.get("speed")) + " · 成长 " + _range_text(grade.get("growth")) +
+            " · 孔位 " + str(grade.get("sockets", "—"))
+        )
+    if thrall_grades:
+        thrall_atk = [x for g in thrall_grades for x in (g.get("atk") or [])]
+        thrall_speed = [x for g in thrall_grades for x in (g.get("speed") or [])]
+        thrall_growth = [x for g in thrall_grades for x in (g.get("growth") or [])]
+        thrall_sockets = [g.get("sockets") for g in thrall_grades if g.get("sockets") is not None]
+        thrall_stats = ("基础属性随阶位随机（" + str(thrall_grades[0].get("name", "一阶")) + "–" +
+                        str(thrall_grades[-1].get("name", "五阶")) + "）：攻击 " + _range_text([min(thrall_atk), max(thrall_atk)], "%") +
+                        " · 攻速 " + _range_text([min(thrall_speed), max(thrall_speed)]) +
+                        " · 成长 " + _range_text([min(thrall_growth), max(thrall_growth)]) +
+                        " · 孔位 " + (str(min(thrall_sockets)) + "–" + str(max(thrall_sockets)) if thrall_sockets else "—"))
+    else:
+        thrall_stats = "—"
     thrall_rows = []
     for item in thralls.get("kinds") or []:
         thrall_rows.append({
@@ -61,6 +96,7 @@ def _extra_guide_groups(catalog):
             "d": (item.get("moveName") or "") + "：" + (item.get("moveDesc") or ""),
             "c": "魔仆 · 灾厄魔仆（Banethralls）；工坊「魔仆」页可编辑等级/强度/秉性/符文",
             "moveName": item.get("moveName") or "", "moveDesc": item.get("moveDesc") or "",
+            "statsText": thrall_stats, "gradeStats": list(thrall_grade_stats),
             "section": "pet",
         })
     for item in thralls.get("runes") or []:
@@ -102,6 +138,40 @@ def _extra_guide_groups(catalog):
             "tiers": tiers, "statsText": _stats_text(item.get("stat")), "section": "set",
         })
     groups.append(set_rows)
+    # 10. Normal base equipment (85) and 11. material variants (510)
+    slot_label = {"weapon": "武器", "head": "头盔", "body": "护甲", "boots": "靴子"}
+    material_label = {"bronze": "青铜", "blackiron": "黑铁", "bone": "兽骨",
+                      "obsidian": "黑曜石", "meteor": "陨铁", "gilded": "鎏金"}
+    normal_rows, variant_rows = [], []
+    for key, item in (catalog.get("items") or {}).items():
+        if item.get("legend"):
+            continue
+        is_variant = bool(item.get("material"))
+        mat = material_label.get(item.get("material"), item.get("material") or "")
+        row = {
+            "k": key, "n": item.get("n") or key,
+            "g": item.get("slotName") or slot_label.get(item.get("slot"), item.get("slot") or ""),
+            "type": ("材质变体 · " + mat) if is_variant else "普通底材",
+            "a": [item.get("kindName") or ""] if item.get("kindName") else [],
+            "statsText": _stats_text(item.get("baseStats")),
+            "trait": item.get("trait") or "",
+            "section": "variant" if is_variant else "normal",
+        }
+        if is_variant:
+            base_key = item.get("of") or key
+            base_name = ((catalog.get("items") or {}).get(base_key) or {}).get("n") or base_key
+            row["d"] = "材质变体：高塔 base_ok 排除；高塔转换时按 base_of 还原为「" + base_name + "」"
+            row["c"] = "材质变体 · 不是高塔自然底材 · catalog.items.of=" + base_key
+            variant_rows.append(row)
+        else:
+            row["d"] = "高塔普通随机 / 掉落池底材"
+            row["c"] = "普通装备 · 高塔普通随机 / 掉落池 · 装备工坊"
+            normal_rows.append(row)
+    slot_order = {"武器": 0, "头盔": 1, "护甲": 2, "靴子": 3}
+    normal_rows.sort(key=lambda r: (slot_order.get(r["g"], 9), r["n"]))
+    variant_rows.sort(key=lambda r: (slot_order.get(r["g"], 9), r["n"]))
+    groups.append(normal_rows)
+    groups.append(variant_rows)
     return groups
 
 
@@ -133,11 +203,18 @@ for i, group in enumerate(fresh["groups"]):
             o["g"] = prev["g"]
 version = fresh["version"]
 catalog = json.loads(P("sync/spire_catalog.json").read_text(encoding="utf-8"))
+gear_by_key = {}
+for bucket in ("items", "artifacts", "wings"):
+    for key, item in (catalog.get(bucket) or {}).items():
+        gear_by_key[key] = item
+for row in fresh["groups"][1]:
+    stat_item = gear_by_key.get(row.get("k")) or {}
+    row["statsText"] = _stats_text(stat_item.get("baseStats"))
 codex_extra = _load_codex_extra_groups()
 guide_groups = fresh["groups"] + _extra_guide_groups(catalog) + [rows for _label, rows in codex_extra]
 s = s.replace(raw, json.dumps(guide_groups, ensure_ascii=False, separators=(",", ":")))
 if codex_extra:
-    base_labels = ['符文', '传说装备', '武器解锁', '组合共鸣', '纹章', '神器', '尾翼', '魔仆', '刻纹盘', '套装']
+    base_labels = ['符文', '传说装备', '武器解锁', '组合共鸣', '纹章', '神器', '尾翼', '魔仆', '刻纹盘', '套装', '普通装备', '材质变体']
     labels = base_labels + [label for label, _rows in codex_extra]
     label_start = s.index("labels=[")
     label_end = s.index("]", label_start) + 1

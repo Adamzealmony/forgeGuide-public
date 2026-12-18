@@ -827,6 +827,26 @@ def collect_gear_warnings(old_gear, replacement_gear, new_gear, old_runes, new_r
                 "%s：含高塔装备引擎未定义字段 %s；它们不会被高塔规则读取，游戏是否保留/生效未验证。"
                 % (label, "、".join(unknown))
             )
+        item = gear_item(catalog, str(gear.get("base", ""))) or {}
+        try:
+            gear_grade = int(gear.get("grade", 0))
+        except (TypeError, ValueError):
+            gear_grade = 0
+        grade_names = {
+            int(entry.get("id")): entry.get("n")
+            for entry in (catalog.get("spire", {}).get("grades") or [])
+            if isinstance(entry, dict) and entry.get("id") is not None
+        }
+        if item.get("legend") and gear_grade < 3:
+            warnings.append(
+                "%s：传说底材「%s」的高塔品质最低为史诗（3），当前是%s（%d）；正常游戏流程不会自然获得，建议改为史诗或传说。"
+                % (label, item.get("n") or gear.get("base", "?"), grade_names.get(gear_grade, "品质"), gear_grade)
+            )
+        if item.get("hidden") and not item.get("legend") and gear_grade != 4:
+            warnings.append(
+                "%s：神器「%s」固定为传说品质（4），当前是%s（%d）；正常游戏流程不会自然获得，建议改为传说。"
+                % (label, item.get("n") or gear.get("base", "?"), grade_names.get(gear_grade, "品质"), gear_grade)
+            )
     return warnings
 
 

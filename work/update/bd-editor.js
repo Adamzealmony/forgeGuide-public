@@ -59,6 +59,15 @@ function shopBdGameWarningsForSpec(spec) {
     const item = shopItem(gear.base) || {};
     const label = (gear.custom || item.n || gear.base || '?') + (gear.uid ? ' #' + gear.uid : '');
     const wclass = shopBdWeaponClassFor(gear);
+    const grade = Number(gear.grade);
+    if (item.legend && Number.isFinite(grade) && grade < 3) {
+      out.push(label + '：传说底材「' + (item.n || gear.base) + '」的高塔品质最低为史诗（3），当前是' +
+        shopGradeName(grade) + '（' + grade + '）；正常游戏流程不会自然获得，建议改为史诗或传说。');
+    }
+    if (item.hidden && !item.legend && Number.isFinite(grade) && grade !== 4) {
+      out.push(label + '：神器「' + (item.n || gear.base) + '」固定为传说品质（4），当前是' +
+        shopGradeName(grade) + '（' + grade + '）；正常游戏流程不会自然获得，建议改为传说。');
+    }
     for (const entry of (gear.sockets || [])) {
       let rune = null;
       if (entry && typeof entry === 'object' && entry.new !== undefined) {
@@ -246,6 +255,9 @@ function shopBdSlotCardHtml(slot, gear, changed) {
     return html;
   }
   const item = shopItem(gear.base) || {};
+  const effectText = shopItemEffectSummary(item);
+  const baseBadge = shopBaseSpecialBadgeText(item);
+  const baseStats = shopBaseStatsText(item);
   const extra = shopBdGearExtraText(gear);
   const setInfo = gear.set && shopCatalog.sets ? shopCatalog.sets[gear.set] : null;
   const maxPlaces = shopGearMaxPlacesFor(gear.base);
@@ -259,8 +271,10 @@ function shopBdSlotCardHtml(slot, gear, changed) {
   if (gear.set) bits.push('套装 ' + (setInfo ? setInfo.n : gear.set));
   if (gear.look) bits.push('外观 ' + ((shopLook(gear.look) || {}).n || gear.look));
   html += '<div class="bdGearName">' + esc(shopGearTitle(gear)) + (changed ? ' <span class="bdDraftMark">草稿</span>' : '') + '</div>' +
-    '<div class="hint">底材 ' + esc(item.n || gear.base) + ' · ' + esc(item.kindName || shopSlotName(slot)) +
+    '<div class="hint">底材 ' + esc(item.n || gear.base) + (baseBadge ? '（' + esc(baseBadge) + '）' : '') + ' · ' + esc(item.kindName || shopSlotName(slot)) +
     ' · ' + esc(shopGradeName(gear.grade)) + ' · 强化 +' + esc(gear.enhance) + '</div>' +
+    (baseStats ? '<div class="hint">基础属性：' + esc(baseStats) + '</div>' : '') +
+    (effectText ? '<div class="bdMeta">' + esc(effectText) + '</div>' : '') +
     (extra ? '<div class="bdMeta">' + esc(extra) + '</div>' : '') +
     '<div class="bdMeta">' + esc(bits.join(' · ')) + '</div>';
   const socketHtml = (gear.sockets || []).map((uid, i) => {
@@ -701,6 +715,9 @@ function shopBdPickCandidates() {
 
 function shopBdPickCardHtml(gear) {
   const item = shopItem(gear.base) || {};
+  const effectText = shopItemEffectSummary(item);
+  const baseBadge = shopBaseSpecialBadgeText(item);
+  const baseStats = shopBaseStatsText(item);
   const currentUid = (shopSave.spire.loadout || {})[shopBdPick.slot];
   const pending = shopBdPick.pending;
   const on = pending === gear.uid;
@@ -714,9 +731,11 @@ function shopBdPickCardHtml(gear) {
   if (gear.crest10) bits.push('纹章十 ' + shopCrestName(gear.crest10));
   if (extra) bits.push(extra);
   const sockets = (gear.sockets || []).map(uid => uid && shopRuneByUid(uid) ? shopRuneByUid(uid).key : '').filter(Boolean);
-  return '<button type="button" class="bdDrawerItem' + (on ? ' on' : '') + '" onclick="shopBdPickPending(' + gear.uid + ')">' +
+  return '<button type="button" class="bdDrawerItem' + (on ? ' on' : '') + '"' + (effectText ? ' title="' + shopAttr(effectText) + '"' : '') + ' onclick="shopBdPickPending(' + gear.uid + ')">' +
     '<span class="bdDrawerTitle"><b>' + esc(shopGearTitle(gear)) + (isCurrent ? ' · 当前装备' : '') + '</b><i>#' + gear.uid + '</i></span>' +
-    '<small>' + esc((item.n || gear.base) + ' · ' + bits.join(' · ')) + '</small>' +
+    '<small>' + esc([baseBadge, item.n || gear.base, bits.join(' · ')].filter(Boolean).join(' · ')) + '</small>' +
+    (baseStats ? '<small>基础属性：' + esc(baseStats) + '</small>' : '') +
+    (item.legendText ? '<small>' + esc(shopItemSpecialEffectText(item)) + '</small>' : '') +
     (sockets.length ? '<small>符文：' + esc(sockets.join('、')) + '</small>' : '') +
     '</button>';
 }
@@ -1251,6 +1270,8 @@ if (typeof document !== 'undefined') {
   document.addEventListener('keydown', function (event) {
     if (event.key !== 'Escape') return;
     if (shopRuneDrawer) { event.preventDefault(); shopCloseRuneDrawer(); }
+    else if (shopBaseDrawer) { event.preventDefault(); shopBaseDrawerClose(); }
+    else if (shopOptionDrawer) { event.preventDefault(); shopOptionDrawerClose(); }
     else if (shopBdPick) { event.preventDefault(); shopBdPickClose(); }
   });
 }

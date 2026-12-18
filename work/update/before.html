@@ -133,6 +133,7 @@ body.shopOpen{overflow:hidden}
 .lookReq{color:var(--dim);font-size:11px;margin-top:2px}
 .metaInline{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--dim)}
 .metaInline input[type=checkbox]{width:auto}
+.metaInline select{flex:none;width:auto;min-width:88px}
 @media(max-width:680px){.buildRunePickerToolbar{grid-template-columns:1fr}}
 .danger{color:#ff9b8a}
 .pill{display:inline-block;padding:2px 8px;margin:3px 4px 3px 0;border-radius:999px;background:#1c2731;color:var(--dim);font-size:12px}
@@ -316,6 +317,7 @@ body.shopOpen{overflow:hidden}
 .bdSetCard .bdTierList{font-size:11px}
 .bdRuneDrawerTools{display:flex;flex-wrap:wrap;gap:6px;padding:0 14px 6px}
 .bdRuneDrawerTools select,.bdRuneDrawerTools button{flex:1 1 110px;min-width:0;height:30px;padding:3px 6px;font-size:12px;border:1px solid #304150;border-radius:7px;background:#141e27}
+.bdRuneDrawerTools .metaInline select{flex:none;width:auto;min-width:88px}
 .bdRuneDrawerFoot{flex:none;display:flex;gap:8px;align-items:center;padding:9px 14px 12px;border-top:1px solid var(--rule);background:#0d1318}
 .bdRuneDrawerFoot .hint{flex:1;min-width:0;font-size:11px;line-height:1.4}
 .bdRuneDrawerFoot button{flex:none;padding:6px 10px;border:1px solid #364551;background:#1c2731;border-radius:7px}
@@ -393,7 +395,7 @@ function render(key){
  if(q.value){const score=o=>o.n===q.value||o.k===q.value?0:o.n.startsWith(q.value)?1:o.n.includes(q.value)?2:3;rows.sort((a,b)=>score(a)-score(b))}
  el('count').textContent=labels[tab]+'　'+rows.length+' / '+data[tab].length+(tab===3?'　已探索 '+data[3].filter(o=>o.g==='已探索').length:'')+(only?'　仅收藏':'')
  el('fav').className=only?'on':'';el('fav').textContent=(only?'★':'☆')+' 收藏 '+favorites.size
- list.innerHTML=rows.map((o,i)=>'<button class="'+(tab===3&&o.g==='已探索'?'seen':'')+'" onclick="choose('+i+',true)"><span class=row>'+esc(o.n)+'<i>'+(favorites.has(uid(o))?'★':'')+'</i></span><small>'+esc(tab===3?o.g+' · '+o.c:tab===2?o.c:[o.g,o.type,...o.a].filter(Boolean).join(' · '))+'</small>'+((tab===3||tab>=5)?'<small class=effect>'+esc(o.d)+'</small>':'')+'</button>').join('')||'<div class=empty>没有匹配的条目。试试重置筛选。</div>'
+ list.innerHTML=rows.map((o,i)=>'<button class="'+(tab===3&&o.g==='已探索'?'seen':'')+'" onclick="choose('+i+',true)"><span class=row>'+esc(o.n)+'<i>'+(favorites.has(uid(o))?'★':'')+'</i></span><small>'+esc(tab===3?o.g+' · '+o.c:tab===2?o.c:[o.g,o.type,...o.a].filter(Boolean).join(' · '))+'</small>'+(((tab===1||tab===5||tab===6||tab===7||tab===10||tab===11)&&o.statsText&&o.statsText!=='—')?'<small>基础属性：'+esc(o.statsText)+'</small>':'')+((tab===3||tab>=5)?'<small class=effect>'+esc(o.d)+'</small>':'')+'</button>').join('')||'<div class=empty>没有匹配的条目。试试重置筛选。</div>'
  list.scrollTop=0;active=null
  if(rows.length)choose(Math.max(0,rows.findIndex(o=>o.k===key)),!!key)
  else info.innerHTML='<p class=empty>可以切换分类，或减少搜索词。</p>'
@@ -413,6 +415,7 @@ function show(){
  html+='<h2>等级对照</h2><div class=levels>'+o.v.map((v,i)=>'<button class="'+(i===level?'on':'')+'" onclick="level='+i+';show()">Lv.'+(i+1)+(o.d.includes('{0}')?'　'+v:'')+'</button>').join('')+'</div>'+sec('符文效果',esc(o.d).replaceAll('{0}','<mark>'+o.v[level]+'</mark>'))+sec('图鉴开放条件',o.c)
  if(!o.d.includes('{0}'))html+='<p class=hint>游戏说明未列出随等级变化的数值。</p>'
  }else if(tab===1){
+ if(o.statsText&&o.statsText!=='—')html+=sec('基础属性',esc(o.statsText));
  html+=sec('传说效果',esc(o.d))+(o.trait?sec('基础特性',esc(o.trait)):'')+sec('图鉴与获取',o.c)
  if(o.line)html+=sec('传说开局',o.ok?'可以。出征中拾取后，在对应武器线花 3 余烬解锁传说节点。':'不计入这条武器线的传说开局。')+link(2,o.line)
  }else if(tab===3){
@@ -428,13 +431,17 @@ function show(){
  html+=sec('基础属性',esc(o.statsText||'—'))+sec('特性',esc(o.trait||'—'))+sec('尾翼效果',esc(o.legendText||'—'))+sec('关联纹章',esc((o.crests||[]).join('、')||'—'))+sec('图鉴与获取',esc(o.c))
  }else if(tab===7){
  if(o.section==='rune'){html+=sec('符文效果',(o.effects||[]).map(x=>'<p><mark>'+esc(x.gradeName)+'</mark> '+esc(x.text)+'</p>').join('')||'—')+sec('图鉴与获取',esc(o.c))}
- else{html+=sec('招式：'+esc(o.moveName||'—'),esc(o.moveDesc||'—'))+sec('图鉴与获取',esc(o.c))}
+ else{if(o.statsText&&o.statsText!=='—')html+=sec('基础属性',esc(o.statsText));if(Array.isArray(o.gradeStats)&&o.gradeStats.length)html+='<h2>各阶位基础属性</h2><ul class="bdTierList">'+o.gradeStats.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>';html+=sec('招式：'+esc(o.moveName||'—'),esc(o.moveDesc||'—'))+sec('图鉴与获取',esc(o.c))}
  }else if(tab===8){
  html+=sec('节点效果',(o.effects||[]).map(esc).join('<br>')||'无直接效果')+sec('节点信息','分支：'+esc(o.g)+' · 类型：'+esc(o.type)+' · 价格 '+Number(o.price||0)+' 碎片 · '+Number(o.points||0)+' 点'+(o.gate?' · 门槛 '+Number(o.gate):'')+' · 深度 '+Number(o.depth||0)+' · 环 '+Number(o.ring||0))+sec('图鉴与获取',esc(o.c))
  }else if(tab===9){
  html+='<h2>2/3/4 件效果</h2>'+Object.entries(o.tiers||{}).map(([k,v])=>'<h2>'+esc(k)+' 件</h2><p>'+esc((v&&v.text)||'')+'</p>').join('')+sec('基础属性',esc(o.statsText||'—'))+sec('材料与部位',esc(o.c))
  }else if(tab===2){
  html+=sec('武器线开放条件',o.c)+sec('基础 → 进阶',o.d)+'<p class=hint>进阶需 3 余烬。锻造三级依次需 2、2、3 余烬。</p>'+sec('传说开局','出征中实际获得下列任意一件，再用 3 余烬解锁传说节点。只进入掉落池还不够。')+o.ids.map(k=>link(1,k)).join('')
+ let legendRows=o.ids.map(k=>data[1].find(x=>x.k===k)).filter(Boolean);
+ if(legendRows.length)html+='<h2>传说武器基础属性</h2>'+legendRows.map(x=>'<p><b>'+esc(x.n)+'</b>：'+esc(x.statsText||'—')+'</p>').join('');
+ let gearRows=String(o.extra||'').split(' ').filter(Boolean).map(k=>{for(const g of data){const r=g.find(x=>x.k===k);if(r)return r;}return null;}).filter(Boolean);
+ if(gearRows.length)html+='<h2>基础 / 进阶底材基础属性</h2>'+gearRows.map(x=>'<p><b>'+esc(x.n)+'</b>：'+esc(x.statsText||'—')+'</p>').join('');
  let others=data[1].filter(x=>x.line===o.k&&!x.ok);if(others.length)html+='<h2>不计入开局的隐藏装备</h2>'+others.map(x=>link(1,x.k)).join('')
  }else if(tab>=10){
  if(o.d)html+=sec('图鉴说明',esc(o.d));

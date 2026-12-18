@@ -167,6 +167,8 @@ function shopEvolutionListHtml(listName) {
     const level = changes.level !== undefined ? changes.level : view.level;
     const rarity = changes.rarity !== undefined ? changes.rarity : view.rarity;
     const evo = view.evo || {};
+    const evolutionBase = view.item && typeof shopItem === 'function' ? shopItem(view.item.key) : null;
+    const evolutionStats = evolutionBase ? shopBaseStatsText(evolutionBase) : '';
     let rarityOptions = '';
     for (let r = 0; r < 5; r++) {
       rarityOptions += '<option value="' + r + '"' + (Number(rarity) === r ? ' selected' : '') + '>' +
@@ -176,6 +178,7 @@ function shopEvolutionListHtml(listName) {
       '<div class="bdSlotHead"><strong>' + esc(view.name || view.key || '?') + '</strong>' +
       '<small>' + esc(listName) + ' #' + esc(id) + '</small></div>' +
       '<div class="hint">' + esc(view.label || '') + (dirty ? ' · <span class="bdDraftMark">草稿</span>' : '') + '</div>' +
+      (evolutionStats ? '<div class="hint">基础属性：' + esc(evolutionStats) + '</div>' : '') +
       '<div class="bdMeta">稀有度：<b>' + esc(view.rarityLabel || view.rarityName || '未知') + '</b>' +
       (view.rarityName && view.rarityName !== view.rarityLabel ? '（数值稀有度 ' + esc(view.rarityName) + '）' : '') +
       ' · 等级 Lv.' + esc(view.level) + '/' + esc(view.maxLevel || 10) +

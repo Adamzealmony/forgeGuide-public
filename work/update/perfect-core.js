@@ -548,6 +548,14 @@ function shopPerfectCalc(state) {
     }
     if (!allowVariants && item.material) error("规则模式不允许材质变体底材：" + item.n);
     if (!allowLegends && item.legend) error("规则模式不允许传说底材：" + item.n);
+    if (item.legend && shopPerfectNum(gear.grade, 0) < 3) {
+      result.warnings.push("传说底材「" + item.n + "」的高塔品质最低为史诗（3），当前是品质 " +
+        shopPerfectNum(gear.grade, 0) + "；正常游戏流程不会自然获得，建议改为史诗或传说。");
+    }
+    if (item.hidden && !item.legend && shopPerfectNum(gear.grade, 0) !== 4) {
+      result.warnings.push("神器「" + item.n + "」固定为传说品质（4），当前是品质 " +
+        shopPerfectNum(gear.grade, 0) + "；正常游戏流程不会自然获得，建议改为传说。");
+    }
     if (item.slot === "wings") {
       wingCount += 1;
       if (shopPerfectNum(gear.enhance, 0) !== 0) error(item.n + " 的尾翼必须为 +0。");
