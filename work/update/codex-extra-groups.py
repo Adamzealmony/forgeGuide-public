@@ -861,6 +861,7 @@ def _thrall_rule_rows(catalog: Dict[str, Any]) -> List[Row]:
     runes = [x for x in _list(thralls.get("runes")) if isinstance(x, dict)]
     tempers = [x for x in _list(thralls.get("tempers")) if isinstance(x, dict)]
     kinds = [x for x in _list(thralls.get("kinds")) if isinstance(x, dict)]
+    boss_kinds = [x for x in _list(thralls.get("bossKinds")) if isinstance(x, dict)]
     grades = [x for x in _list(thralls.get("grades")) if isinstance(x, dict)]
     levels = _enhance_levels(catalog)
     sockets_by_grade = [g.get("sockets") for g in grades if g.get("sockets") is not None]
@@ -1200,6 +1201,32 @@ def _thrall_rule_rows(catalog: Dict[str, Any]) -> List[Row]:
             "；".join(parts) + "。",
             " · ".join(st_parts) or "—",
             "魔仆规则 · catalog.thralls.rules.runeGrades / runeLegendGrade、acquisition.runeGrade、runes[].legendOnly",
+        )
+
+    if boss_kinds:
+        boss_grade = int(rules.get("bossGrade", 3) or 3)
+        grade_name = next(
+            (str(g.get("name")) for g in grades if g.get("id") == boss_grade),
+            "四阶",
+        )
+        boss_share = rules.get("bossShare", 0.1)
+        boss_every = rules.get("bossEverySeconds", 10.0)
+        names = "、".join(str(x.get("name") or x.get("id") or "?") for x in boss_kinds)
+        moves = "；".join(
+            str(x.get("name") or x.get("id") or "?") + " → " + str(x.get("moveName") or "") +
+            "（" + str(x.get("moveDesc") or "") + "）"
+            for x in boss_kinds
+        )
+        add(
+            "boss-familiars",
+            "首领魔仆（" + str(len(boss_kinds)) + " 种）",
+            "首领",
+            grade_name + "起鉴定时，先以 " + _pct(boss_share) + " 概率落入首领池，再从 " + names +
+            " 中抽取；首领魔仆出生至少为" + grade_name + "，不占魔仆符文孔。普通魔仆到五阶才每 9 秒放自带招；"
+            "首领魔仆从" + grade_name + "起每 " + _num(boss_every) + " 秒自动施放自己的首领绝招。" + moves + "。",
+            "首领池 " + str(len(boss_kinds)) + " 种 · " + grade_name + "起 " + _pct(boss_share) +
+            " · 每 " + _num(boss_every) + " 秒",
+            "魔仆规则 · catalog.thralls.bossKinds / bossOrder / rules.bossGrade、bossShare、bossEverySeconds",
         )
 
     if formulas:

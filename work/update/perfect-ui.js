@@ -111,7 +111,6 @@ function shopPerfectSanitize(state) {
     if (shopPerfectIsArtifact(gear)) shopPerfectEnsureRuneSlots(gear);
     if (item && item.slot === "wings") {
       gear.grade = 3;
-      gear.enhance = 0;
       gear.apex = "";
       gear.crest10 = "";
       gear.look = "";
@@ -126,9 +125,11 @@ function shopPerfectWingGear(state) {
     return item && item.slot === "wings";
   }) || null;
 }
-function shopPerfectMakeWingGear(base, set) {
+function shopPerfectMakeWingGear(base, set, enhance) {
+  const cap = shopPerfectEnhanceCap({base: base || "", grade: 3});
+  const level = Math.max(0, Math.min(cap, Math.round(shopPerfectNum(enhance, 0))));
   return {
-    base: base || "", grade: 3, enhance: 0, apex: "", crest10: "", set: set || "",
+    base: base || "", grade: 3, enhance: level, apex: "", crest10: "", set: set || "",
     look: "", custom: "", lines: [], runes: [],
   };
 }
@@ -141,7 +142,7 @@ function shopPerfectCurrentWingGear() {
   if (!source) return null;
   const item = shopPerfectItem(source.base);
   if (!item || item.slot !== "wings") return null;
-  return shopPerfectMakeWingGear(source.base, source.set || "");
+  return shopPerfectMakeWingGear(source.base, source.set || "", source.enhance);
 }
 function shopPerfectCarryWingInto(target, source) {
   if (!target || !Array.isArray(target.gear) || shopPerfectWingGear(target)) return target;
@@ -630,6 +631,8 @@ function shopPerfectSetRune(gi, ri, field, value) {
   shopPerfectRefreshGear(gi);
 }
 function shopPerfectOwedLines(gear) {
+  const item = shopPerfectItem(gear && gear.base);
+  if (item && item.slot === "wings") return 0;
   const levels = shopPerfectSpire().lineLevels || [];
   return levels.filter(level => Number(gear.enhance || 0) >= Number(level)).length;
 }
@@ -1262,6 +1265,12 @@ function shopPerfectPlanText(providedState, providedCalc) {
     lines.push("");
     lines.push("【" + (item ? shopSlotName(item.slot) : "装备") + "】" + (item ? item.n : gear.base) +
       "（" + shopGradeName(gear.grade) + " +" + gear.enhance + "）");
+    if (item && item.slot === "wings") {
+      const wingRuleText = shopPerfectWingRuleSummary();
+      lines.push("  尾翼强化：+" + gear.enhance + "（上限 +" + shopPerfectEnhanceCap(gear) +
+        "；不产生随机词条或符文孔，不计入本页通用增伤 / 生命）" +
+        (wingRuleText ? "；" + wingRuleText : ""));
+    }
     if (gear.apex) lines.push("  Apex：" + shopApexText(gear.apex));
     lines.push("  纹章十：" + (shopCrestName(gear.crest10) || "无") +
       "；外观：" + (gear.look && shopLook(gear.look) ? shopLook(gear.look).n : "默认") +
@@ -1995,23 +2004,29 @@ function shopPerfectSpec() {
   const runes = [];
   const gear = [];
   for (const entry of effective.gear) {
+    const item = shopPerfectItem(entry.base);
+    const isWing = !!(item && item.slot === "wings");
     const sockets = [];
-    for (const rune of entry.runes || []) {
-      runes.push({
-        key: rune.key, grade: Number.isFinite(Number(rune.grade)) ? Number(rune.grade) : 2, crest: rune.crest || "",
-        effect: rune.effect || "", effect_crest: rune.effect_crest || "",
-      });
-      sockets.push({new: runes.length - 1});
+    if (!isWing) {
+      for (const rune of entry.runes || []) {
+        runes.push({
+          key: rune.key, grade: Number.isFinite(Number(rune.grade)) ? Number(rune.grade) : 2, crest: rune.crest || "",
+          effect: rune.effect || "", effect_crest: rune.effect_crest || "",
+        });
+        sockets.push({new: runes.length - 1});
+      }
     }
     gear.push({
-      base: entry.base, look: entry.look || "", grade: Number.isFinite(Number(entry.grade)) ? Number(entry.grade) : 4,
-      enhance: Number.isFinite(Number(entry.enhance)) ? Number(entry.enhance) : 10,
-      lines: (entry.lines || []).map(line => {
+      base: entry.base, look: isWing ? "" : (entry.look || ""),
+      grade: Number.isFinite(Number(entry.grade)) ? Number(entry.grade) : (isWing ? 3 : 4),
+      enhance: Number.isFinite(Number(entry.enhance)) ? Number(entry.enhance) : (isWing ? 0 : 10),
+      lines: isWing ? [] : (entry.lines || []).map(line => {
         const out = {id: line.id, roll: Number(line.roll)};
         if (line.id === "sp_element") out.element = Number(line.element) || 1;
         return out;
       }),
-      apex: entry.apex || "", crest10: entry.crest10 || "", set: entry.set || "",
+      apex: isWing ? "" : (entry.apex || ""),
+      crest10: isWing ? "" : (entry.crest10 || ""), set: entry.set || "",
       sockets, forging: 0, custom: entry.custom || "",
     });
   }
@@ -2443,14 +2458,21 @@ function shopPerfectWingEditorHtml(gi, state) {
   const crests = (item.crests || []).map(shopPerfectCrestName).filter(Boolean);
   const lines = [item.trait, item.legendText].filter(Boolean).join("；");
   const stats = shopBaseStatsText(item);
+  const enhanceCap = shopPerfectEnhanceCap(gear);
+  const curEnhance = Math.max(0, Math.min(enhanceCap, Math.round(shopPerfectNum(gear.enhance, 0))));
+  const ruleText = shopPerfectWingRuleSummary();
   return '<div class="perfectGear" id="perfectGearCard-' + gi + '">' +
     '<div class="perfectGearHead"><div class="perfectGearTitle"><b>尾翼 · 第 5 槽</b><span>' + esc(item.n || gear.base) + '</span></div>' +
-    '<div class="perfectGearBadges"><i class="pill">' + esc(shopGradeName(3)) + ' +0</i><i class="pill">0 孔</i><i class="pill">不参与词条 / Apex</i></div></div>' +
-    '<div class="hint">尾翼固定史诗 +0、0 孔，没有词条槽；自带纹章会计入纹章 / 共鸣计数。尾翼底材与传说特效暂不进入 DPS，仍以游戏内表现与实测为准。</div>' +
+    '<div class="perfectGearBadges"><i class="pill">' + esc(shopGradeName(3)) + ' +' + esc(curEnhance) + '</i><i class="pill">0 孔</i><i class="pill">不参与词条 / Apex</i></div></div>' +
+    '<div class="hint">尾翼为史诗品质、0 孔，可强化 +0..+' + esc(enhanceCap) + '；强化不产生随机词条，也不计入本页通用增伤或生命。' +
+      (ruleText ? '强化收益：' + esc(ruleText) + '。' : '') +
+      '自带纹章会计入纹章 / 共鸣计数。尾翼底材与传说特效暂不进入 DPS，仍以游戏内表现与实测为准。</div>' +
     (stats ? '<div class="hint">基础属性：' + esc(stats) + '</div>' : '') +
     '<div class="perfectFormGrid">' +
       '<div class="perfectField"><span>尾翼底材</span><button type="button" class="perfectRunePick" onclick="shopBaseDrawerOpen(\'perfectBase\',' + gi + ')">' +
         esc(item.n || gear.base) + '<span class="hint">' + esc(shopBaseDrawerBadgeText(item)) + ' · 从抽屉选择…</span></button></div>' +
+      '<div class="perfectField"><span>强化</span><button type="button" class="perfectRunePick" onclick="shopOptionDrawerOpen(\'perfectEnhance\',' + gi + ')">+' + esc(curEnhance) +
+        '<span class="hint">上限 +' + esc(enhanceCap) + ' · 从抽屉选择…</span></button></div>' +
       '<div class="perfectField"><span>阵营套装</span><button type="button" class="perfectRunePick" onclick="shopOptionDrawerOpen(\'perfectSet\',' + gi + ')">' +
         esc(gear.set ? ((shopPerfectSetInfo(gear.set) || {}).n || gear.set) : '无') + '<span class="hint">' + esc(gear.set || '未设置') + ' · 查看套装效果…</span></button></div>' +
     '</div>' +
@@ -2672,9 +2694,10 @@ function shopPerfectView() {
       '<small>' + esc(item.tag) + '</small>' +
       '<small>推荐：' + esc((item.recommended || []).map(rec => (shopPerfectCharacter(rec.id) || {}).n).filter(Boolean).join("、")) + '</small></button>';
   }).join("");
+  const ruleVersion = shopPerfectRuleVersion();
   const modeNote = state.mode === "tool"
-    ? '<div class="hint">工具模式（测试/复现）：放宽词条槽位/武器限制、武器元素唯一限制与 Apex 适用限制；普通词条在规则模式下也允许重复。强化上限、纹章十 +10/Apex、阵营套装与符文孔数仍按 1.2.0 规则检查；写入后能否被游戏接受需实机确认。</div>'
-    : '<div class="hint">规则模式：按高塔 1.2.0 规则校验。普通词条可以重复；只有带唯一标记的武器元素词条每件限一条；强化上限按品质为 +10/+10/+15/+20/+30（神器上限 +999；+10 以上仍按 1.2.0 成长公式计算）；Apex 需至少 +10；纹章十需至少 +10 且先有 Apex（+10 以上可保留）；阵营套装可用于头盔/护甲/靴子/尾翼；符文孔不随强化变化，普通装备 3 孔、神器武器 5 孔。第 5 槽尾翼可选加入预览（固定史诗 +0、0 孔）；不加入时生成仍保留当前尾翼，但不计入本页计数。</div>';
+    ? '<div class="hint">工具模式（测试/复现）：放宽词条槽位/武器限制、武器元素唯一限制与 Apex 适用限制；普通词条在规则模式下也允许重复。强化上限、纹章十 +10/Apex、阵营套装与符文孔数仍按 ' + esc(ruleVersion) + ' 规则检查；写入后能否被游戏接受需实机确认。</div>'
+    : '<div class="hint">规则模式：按高塔 ' + esc(ruleVersion) + ' 规则校验。普通词条可以重复；只有带唯一标记的武器元素词条每件限一条；强化上限按品质为 +10/+10/+15/+20/+30（神器上限 +999；尾翼为史诗档 +20；+10 以上仍按 ' + esc(ruleVersion) + ' 成长公式计算）；Apex 需至少 +10；纹章十需至少 +10 且先有 Apex（+10 以上可保留）；阵营套装可用于头盔/护甲/靴子/尾翼；符文孔不随强化变化，普通装备 3 孔、神器武器 5 孔；尾翼强化不产生随机词条。第 5 槽尾翼可选加入预览（史诗品质、0 孔，可强化 +0..+20）；不加入时生成仍保留当前尾翼，但不计入本页计数。</div>';
   return {
     catalog, state, effective, calc, preset, currentState: current.state, currentCalc: current.calc,
     saveLoaded, currentCharacter, selectedCharacter, levelByRune, triggerByRune,
@@ -2697,11 +2720,12 @@ function shopPerfectScenarioToolbarHtml(state) {
 function shopPerfectHeaderContent(view) {
   const state = view.state;
   const preset = view.preset;
+  const runeStats = shopPerfectRuneCatalogStats();
   return '<h2>完美配装 · 模板搭配 <span class="pill">' + esc(preset.name) + '</span> <span class="pill">' + esc(preset.tag) + '</span></h2>' +
     '<div class="hint">' + esc(preset.desc) + '</div>' +
-    '<div class="hint">下方 9 个预设作为默认模板：选一个模板，改底材/品质/强化/套装/词条/符文后即可写入，主要用于方便搭配装备；计算与对比只作参考。各模板的编辑会自动保存为本机草稿；若想回到原模板，点「恢复预设模板」。第 5 槽尾翼可选加入预览，默认带入当前已装备的尾翼；尾翼自带 2 个纹章会参与计数。' +
+    '<div class="hint">下方 9 个预设作为默认模板：选一个模板，改底材/品质/强化/套装/词条/符文后即可写入，主要用于方便搭配装备；计算与对比只作参考。各模板的编辑会自动保存为本机草稿；若想回到原模板，点「恢复预设模板」。第 5 槽尾翼可选加入预览，默认带入当前已装备的尾翼（保留其强化等级，可在编辑区调整 0..20）；尾翼自带 2 个纹章会参与计数。' +
       (shopPerfectRecommendedLinesDiffer(state) ? ' 当前词条/roll 与本流派最新推荐不同，可在编辑区点「使用最新推荐词条」只替换装备词条。' : '') + '</div>' +
-    '<div class="hint" id="perfectMultiplierNote">注意：9 个预设中只有「终焉之刻」使用倍率符文（14 枚虚蚀/侵蚀分支：8×虚空之触 + 6×增幅终焉之刻）；其余 8 个仍是旧的非倍率组合。符文选择器可选完整 1261 条（含 548 条倍率符文、545 种不同效果，各有触发条件），但上方 DPS / 场景计算没有把倍率符文效果纳入；「终焉之刻」的核爆只看下方专用估算，需在游戏内实测。</div>' +
+    '<div class="hint" id="perfectMultiplierNote">注意：9 个预设中只有「终焉之刻」使用倍率符文（14 枚虚蚀/侵蚀分支：8×虚空之触 + 6×增幅终焉之刻）；其余 8 个仍是旧的非倍率组合。符文选择器可选完整 ' + esc(runeStats.total) + ' 条（含 ' + esc(runeStats.multiplier) + ' 条倍率符文、' + esc(runeStats.multiplierEffects) + ' 种不同效果，各有触发条件），但上方 DPS / 场景计算没有把倍率符文效果纳入；「终焉之刻」的核爆只看下方专用估算，需在游戏内实测。</div>' +
     '<div class="perfectPresetRow">' + view.presetRows + '</div>' +
     '<div class="perfectToolbar">' +
       '<label><input type="checkbox"' + (state.mode === "rules" ? " checked" : "") + ' onchange="shopPerfectSetMode(this.checked?\'rules\':\'tool\')">规则模式</label>' +
@@ -3902,7 +3926,7 @@ function shopPerfectEditorGearCardsContent(view) {
     const currentWing = shopPerfectCurrentWingGear();
     html += '<div class="perfectGear" id="perfectWingAdd">' +
       '<div class="perfectGearHead"><div class="perfectGearTitle"><b>尾翼 · 第 5 槽</b><span>当前未纳入预览</span></div></div>' +
-      '<div class="hint">1.2.0 的第 5 槽尾翼自带 2 个纹章，并计入套装 2/3/4 件。生成装备时即使预览不带尾翼，也会保留当前已装备的尾翼；把它加入预览后，纹章/共鸣/套装计数才会算入。</div>' +
+      '<div class="hint">' + esc(shopPerfectRuleVersion()) + ' 的第 5 槽尾翼自带 2 个纹章，并计入套装 2/3/4 件，可强化 +0..+20 且不产生随机词条。生成装备时即使预览不带尾翼，也会保留当前已装备的尾翼及其强化等级；把它加入预览后，纹章/共鸣/套装计数才会算入。</div>' +
       '<div class="shopActions"><button type="button" onclick="shopPerfectAddWing()">' + (currentWing ? '加入当前尾翼' : '添加尾翼（第 5 槽）') + '</button></div>' +
       '</div>';
   }
@@ -3910,8 +3934,9 @@ function shopPerfectEditorGearCardsContent(view) {
 }
 
 function shopPerfectEditorContent(view) {
+  const ruleVersion = shopPerfectRuleVersion();
   return '<h2>编辑配装</h2>' +
-    '<div class="hint">本页默认模板为传说品质 +10、3 个普通符文孔（1.2.0 孔位不再随强化等级赠送）；品质、强化（按 1.2.0 品质上限；神器无上限）、阵营套装、外观、自定义名称与符文品质均可调。武器底材可选 19 把神器，选神器时自动补到 5 个符文孔（用当前符文模板填充，可自行更换）；切回普通武器时只写入前 3 个孔。纹章十在至少 +10 且有 Apex 时可选；+10 以上继续强化会保留（降到 +10 以下会清）；降低强化后，超出当前词条上限的行会保留但标记为未生效，且不会写入存档。第 5 槽尾翼可在本页加入预览（可保留当前尾翼、换任意尾翼底材/套装或移除）；尾翼固定史诗 +0、0 孔。底材与词条选项会随「规则模式」与底材开关变化。</div>' +
+    '<div class="hint">本页默认模板为传说品质 +10、3 个普通符文孔（' + esc(ruleVersion) + ' 孔位不再随强化等级赠送）；品质、强化（按 ' + esc(ruleVersion) + ' 品质上限；神器无上限）、阵营套装、外观、自定义名称与符文品质均可调。武器底材可选 19 把神器，选神器时自动补到 5 个符文孔（用当前符文模板填充，可自行更换）；切回普通武器时只写入前 3 个孔。纹章十在至少 +10 且有 Apex 时可选；+10 以上继续强化会保留（降到 +10 以下会清）；降低强化后，超出当前词条上限的行会保留但标记为未生效，且不会写入存档。第 5 槽尾翼可在本页加入预览（可保留当前尾翼、换任意尾翼底材/套装或移除）；尾翼为史诗品质、0 孔，可强化 +0..+20，强化不产生随机词条。底材与词条选项会随「规则模式」与底材开关变化。</div>' +
     '<div id="perfectOptimizeBarHost">' + shopPerfectOptimizeBarHtml(view.state) + '</div>' +
     '<div id="perfectEditorTopActions">' + shopPerfectEditorTopActionsContent(view) + '</div>' +
     '<div id="perfectGearHost">' + shopPerfectEditorGearCardsContent(view) + '</div>' +

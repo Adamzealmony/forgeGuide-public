@@ -30,6 +30,7 @@ KNOWN_COUNTS = {
     "1.1.4": [1248, 131, 24, 85, 46],
     "1.1.6": [1248, 131, 24, 85, 46],
     "1.2.0": [1261, 132, 24, 85, 47],
+    "1.2.1": [1265, 132, 24, 85, 47],
 }
 
 # Machine-generated catalogs for systems whose parser lives outside the

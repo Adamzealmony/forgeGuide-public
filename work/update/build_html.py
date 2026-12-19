@@ -35,7 +35,7 @@ def _stats_text(stats):
 
 
 def _extra_guide_groups(catalog):
-    """Build the 1.2.0-only reference tabs from the bundled catalog."""
+    """Build the 1.2.x-only reference tabs from the bundled catalog."""
     groups = []
     # 5. Artifacts (19 loadable bases)
     arts = []
@@ -55,12 +55,12 @@ def _extra_guide_groups(catalog):
         wings.append({
             "k": key, "n": item.get("n") or key, "g": "尾翼", "type": item.get("trait") or "尾翼", "a": [],
             "d": item.get("legendText") or item.get("trait") or "",
-            "c": "尾翼 · 独立部位（固定史诗 +0、3 孔上限为 0）；装备工坊 → 尾翼",
+            "c": "尾翼 · 独立部位（固定史诗；1.2.1 可强化至 +20、不产生随机词条、0 个符文孔）；装备工坊 → 尾翼",
             "statsText": _stats_text(item.get("baseStats")), "trait": item.get("trait") or "",
             "legendText": item.get("legendText") or "", "crests": item.get("crests") or [], "section": "wing",
         })
     groups.append(wings)
-    # 7. Thralls (10 kinds + 26 runes)
+    # 7. Thralls (10 ordinary kinds + 1.2.1 boss kinds + 26 runes)
     thralls = catalog.get("thralls") or {}
     def _range_text(pair, suffix=""):
         pair = pair or [0, 0]
@@ -94,10 +94,27 @@ def _extra_guide_groups(catalog):
             "k": "pet:" + str(item.get("id")), "n": item.get("name") or item.get("id"),
             "g": "魔仆", "type": item.get("moveName") or "契约魔仆", "a": [],
             "d": (item.get("moveName") or "") + "：" + (item.get("moveDesc") or ""),
-            "c": "魔仆 · 灾厄魔仆（Banethralls）；工坊「魔仆」页可编辑等级/强度/秉性/符文",
+            "c": "魔仆 · 灾厄魔仆；工坊「魔仆」页可编辑等级/强度/秉性/符文",
             "moveName": item.get("moveName") or "", "moveDesc": item.get("moveDesc") or "",
             "statsText": thrall_stats, "gradeStats": list(thrall_grade_stats),
             "section": "pet",
+        })
+    thrall_rules = thralls.get("rules") or {}
+    boss_grade = int(thrall_rules.get("bossGrade", 3) or 3)
+    boss_grade_name = next(
+        (g.get("name") for g in thrall_grades if int(g.get("id", -1)) == boss_grade), "四阶"
+    )
+    boss_every = thrall_rules.get("bossEverySeconds", 10.0)
+    for item in thralls.get("bossKinds") or []:
+        thrall_rows.append({
+            "k": "pet:" + str(item.get("id")), "n": item.get("name") or item.get("id"),
+            "g": "首领魔仆", "type": item.get("moveName") or "首领绝招", "a": [],
+            "d": "首领魔仆 · 天生绝招「" + (item.get("moveName") or "") + "」：" + (item.get("moveDesc") or ""),
+            "c": "首领魔仆 · " + boss_grade_name + "起可鉴定（10% 概率落入首领池）；" + boss_grade_name + "起每 " +
+                 ("%g" % float(boss_every)) + " 秒自动施放，不占魔仆符文孔。",
+            "moveName": item.get("moveName") or "", "moveDesc": item.get("moveDesc") or "",
+            "statsText": thrall_stats, "gradeStats": list(thrall_grade_stats),
+            "section": "pet", "isBoss": True,
         })
     for item in thralls.get("runes") or []:
         ebg = item.get("effectByGrade") or []
@@ -121,7 +138,9 @@ def _extra_guide_groups(catalog):
             "k": item.get("id"), "n": item.get("name") or item.get("label") or item.get("id"),
             "g": branch, "type": kind_names.get(item.get("kind"), item.get("kind") or "刻纹"), "a": [],
             "d": "；".join(effects) or "无直接效果",
-            "c": "刻纹盘 · 价格 " + str(item.get("price", 0)) + " 碎片 · " + str(item.get("points", 0)) + " 点" + ((" · 门槛 " + str(item.get("gate"))) if item.get("gate") else ""),
+            "c": "刻纹盘 · 价格 " + str(item.get("price", 0)) + " 碎片 · " + str(item.get("points", 0)) + " 点" +
+                 ((" · 门槛 " + str(item.get("gate"))) if item.get("gate") else "") +
+                 (" · 最高 40 级；20 级后每级半收益" if item.get("kind") == "endless" else ""),
             "effects": effects, "price": item.get("price", 0), "points": item.get("points", 0),
             "gate": item.get("gate", 0), "depth": item.get("depth", 0), "ring": item.get("ring", 0),
             "section": "talent",

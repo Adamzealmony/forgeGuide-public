@@ -44,8 +44,6 @@ function shopPerfectSetAllowed(id, slot) {
 }
 function shopPerfectEnhanceCap(gear) {
   const spire = shopPerfectSpire();
-  const item = shopPerfectItem(gear && gear.base);
-  if (item && item.slot === "wings") return 0;
   if (shopPerfectIsArtifact(gear)) {
     const catalog = shopPerfectCatalog();
     return shopPerfectNum(catalog && catalog.gearExtras && catalog.gearExtras.enhance && catalog.gearExtras.enhance.top, 999);
@@ -57,9 +55,60 @@ function shopPerfectEnhanceCap(gear) {
   }
   return shopPerfectNum(spire.maxEnhance, 10);
 }
+function shopPerfectRuleVersion() {
+  const catalog = shopPerfectCatalog();
+  return (catalog && catalog.version) || "1.2.1";
+}
+function shopPerfectWingRules() {
+  const rules = shopPerfectSpire().wingRules;
+  if (!rules || typeof rules !== "object") return null;
+  return ["reachAt", "reach", "twiceAt", "echoAt", "echoDelay", "echoPower"]
+    .some(key => Number.isFinite(Number(rules[key]))) ? rules : null;
+}
+function shopPerfectRuleDecimal(value) {
+  const number = Number(value);
+  return Number.isFinite(number) ? String(Math.round(number * 100) / 100) : "";
+}
+function shopPerfectWingRuleSummary() {
+  const rules = shopPerfectWingRules();
+  if (!rules) return "";
+  const parts = [];
+  const reachAt = shopPerfectNum(rules.reachAt, NaN);
+  const reach = shopPerfectNum(rules.reach, NaN);
+  if (Number.isFinite(reachAt) && Number.isFinite(reach)) {
+    parts.push("+" + reachAt + " 滑翔距离 +" + Math.round((reach - 1) * 100) + "%");
+  }
+  // The game's +5 step upgrades the wing's attached rune effect; this has no
+  // dedicated field in Balance.SPIRE_WINGS, so only show it with wingRules.
+  parts.push("+5 尾翼效果升至 2 级");
+  const twiceAt = shopPerfectNum(rules.twiceAt, NaN);
+  if (Number.isFinite(twiceAt)) parts.push("+" + twiceAt + " 额外闪避 +1 次，并可连续滑翔两次");
+  const echoAt = shopPerfectNum(rules.echoAt, NaN);
+  if (Number.isFinite(echoAt)) {
+    let text = "+" + echoAt + " 落地效果";
+    const delay = shopPerfectNum(rules.echoDelay, NaN);
+    if (Number.isFinite(delay)) text += "延迟 " + shopPerfectRuleDecimal(delay) + " 秒";
+    text += "再触发一次";
+    const power = shopPerfectNum(rules.echoPower, NaN);
+    if (Number.isFinite(power)) text += "（" + Math.round(power * 100) + "% 威力）";
+    parts.push(text);
+    parts.push("+" + echoAt + " 后每级尾翼效果再 +1 级");
+  }
+  return parts.join("；");
+}
+function shopPerfectRuneCatalogStats() {
+  const runes = (shopPerfectCatalog() || {}).runes || {};
+  const keys = Object.keys(runes);
+  const multiplierKeys = keys.filter(key => runes[key] && runes[key].type === "multiplier");
+  const effectNames = new Set(multiplierKeys.map(key => runes[key] && runes[key].n).filter(Boolean));
+  return { total: keys.length, multiplier: multiplierKeys.length, multiplierEffects: effectNames.size };
+}
 function shopPerfectEnhanceValue(gear) {
   const spire = shopPerfectSpire();
   const item = shopPerfectItem(gear && gear.base);
+  // Wing enhancement improves wing-specific gliding / echo effects instead of
+  // the generic weapon damage or life bonus modelled here.  It is still a
+  // legal 0..20 enhancement; only its contribution to this generic stat is 0.
   if (!item || item.slot === "wings") return 0;
   const weapon = item.slot === "weapon";
   const table = weapon ? spire.enhanceDamage : spire.enhanceLife;
@@ -677,7 +726,6 @@ function shopPerfectCalc(state) {
     }
     if (item.slot === "wings") {
       wingCount += 1;
-      if (shopPerfectNum(gear.enhance, 0) !== 0) error(item.n + " 的尾翼必须为 +0。");
       if (shopPerfectNum(gear.grade, 0) !== 3) error(item.n + " 的尾翼固定为史诗品质。");
       if ((gear.lines || []).length) error(item.n + " 的尾翼不能有词条。");
       if ((gear.runes || []).length) error(item.n + " 的尾翼不能镶嵌符文。");
@@ -699,7 +747,11 @@ function shopPerfectCalc(state) {
     }
     const lineSpecs = gear.lines || [];
     const lineLevels = spire.lineLevels || [];
-    const owedLines = lineLevels.filter(level => shopPerfectNum(gear.enhance, 0) >= level).length;
+    // 1.2.1 wings can be enhanced up to their quality cap (+20 at epic) but
+    // never gain random affixes, so they always owe zero lines.
+    const owedLines = item.slot === "wings"
+      ? 0
+      : lineLevels.filter(level => shopPerfectNum(gear.enhance, 0) >= level).length;
     if (lineSpecs.length !== owedLines) {
       error(item.n + " 应有 " + owedLines + " 条词条，当前 " + lineSpecs.length + " 条。");
     }

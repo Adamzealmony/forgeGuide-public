@@ -146,10 +146,13 @@ KNOWN_ITEM_FIELDS = frozenset({
     "loose", "signed", "artifacts", "shrine", "locked", "favorite",
 })
 
-# Every evo.* key the 1.2.0 code reads or writes (real save + token dumps).
+# Every evo.* key the 1.2.1 code reads or writes (real save + token dumps).
+# 1.2.1 adds "strong": the +8 "stronger trait" pick keeps evo.trait and stores
+# the second target here; GearEvolution.worn_traits() returns both (trait at
+# trait_scale, strong at 1.0), so it must be recognised and kept, not warned.
 KNOWN_EVO_FIELDS = frozenset({
     "seed", "done", "base", "picks", "gifts", "inscription", "ins_level",
-    "ins_mix", "trait", "trait_scale", "epic", "mods", "apex", "crest10",
+    "ins_mix", "trait", "strong", "trait_scale", "epic", "mods", "apex", "crest10",
     "base_picks", "words", "smith", "forging", "custom", "free", "lean",
     "bonus_rune",
 })
@@ -670,7 +673,7 @@ def _check_item(item, catalog=None):
                         warn("W_CREST10_UNKNOWN", "catalog 的 crests 表里没有 crest10=%r。" % crest10)
 
             # scalar / container field types
-            for field in ("inscription", "trait", "epic", "smith", "custom", "lean"):
+            for field in ("inscription", "trait", "strong", "epic", "smith", "custom", "lean"):
                 if field in raw_evo and not isinstance(raw_evo[field], str):
                     err("E_EVO_FIELD_TYPE", "evo.%s 必须是字符串。" % field)
             for field in ("ins_level", "forging", "free", "bonus_rune"):
@@ -718,7 +721,12 @@ def _check_item(item, catalog=None):
                     warn("W_EPIC_UNKNOWN", "evo.epic=%r 不在 BOOSTS/EPICS/strong_* 里（epic_offers 还会给 strong_<crest> 特性）。" % epic)
             # done point <-> derived fields
             for point, field in ((3, "inscription"), (5, "trait"), (7, "epic")):
-                if point in done_set and not raw_evo.get(field):
+                has_value = bool(raw_evo.get(field))
+                if point == 5 and not has_value and raw_evo.get("strong"):
+                    # 1.2.1 strong-trait pick: evo.trait normally stays, but a
+                    # save where only evo.strong carries the trait is valid.
+                    has_value = True
+                if point in done_set and not has_value:
                     warn(
                         "W_EVO_DONE_MISSING_DATA",
                         "evo.done 含 %d 但 evo.%s 为空；正常 apply() 会写入该字段，缺它时详情面板不会显示这一行。"
@@ -730,6 +738,11 @@ def _check_item(item, catalog=None):
                         "evo.%s 有值但 done 不含 %d；派生字段与 done 记录不一致（展示可能显示多重进化，重选/rebuild 会抹掉它）。"
                         % (field, point),
                     )
+            if raw_evo.get("strong") and 5 not in done_set:
+                warn(
+                    "W_EVO_FIELD_WITHOUT_DONE",
+                    "evo.strong 有值但 done 不含 5；派生字段与 done 记录不一致（展示可能显示多重进化，重选/rebuild 会抹掉它）。",
+                )
 
     # ---- top-level unknown fields / catalog mismatch ---------------------
     unknown_item = sorted(set(item) - KNOWN_ITEM_FIELDS)
@@ -1160,6 +1173,10 @@ def summarize_showcase_item(item, catalog=None):
         "inscription": raw_evo.get("inscription") if isinstance(raw_evo, dict) else None,
         "insLevel": raw_evo.get("ins_level") if isinstance(raw_evo, dict) else None,
         "trait": raw_evo.get("trait") if isinstance(raw_evo, dict) else None,
+        # 1.2.1: the +8 "stronger trait" target.  Both trait and strong are
+        # worn at once (strong always at scale 1.0); expose it separately so
+        # the frontend can list/score both instead of losing one.
+        "strong": raw_evo.get("strong") if isinstance(raw_evo, dict) else None,
         "traitScale": raw_evo.get("trait_scale") if isinstance(raw_evo, dict) else None,
         "epic": raw_evo.get("epic") if isinstance(raw_evo, dict) else None,
         "mods": list(raw_evo.get("mods") or []) if isinstance(raw_evo, dict) and isinstance(raw_evo.get("mods"), list) else [],
@@ -1171,8 +1188,17 @@ def summarize_showcase_item(item, catalog=None):
             kind = EVO_POINT_KIND[point]
             if kind == "inscription" and evo_view["inscription"]:
                 parts.append("铭文 " + str(evo_view["inscription"]))
-            elif kind == "trait" and evo_view["trait"]:
-                parts.append("特性 " + str(evo_view["trait"]))
+            elif kind == "trait" and (evo_view["trait"] or evo_view["strong"]):
+                # 1.2.1: trait and strong are both active; list both.  Saves
+                # without strong keep the original single "特性 X" wording.
+                trait = evo_view["trait"]
+                strong = evo_view["strong"]
+                if trait and strong:
+                    parts.append("特性 " + str(trait) + " + 强化特性 " + str(strong))
+                elif trait:
+                    parts.append("特性 " + str(trait))
+                else:
+                    parts.append("强化特性 " + str(strong))
             elif kind == "epic" and evo_view["epic"]:
                 parts.append("史诗 " + str(evo_view["epic"]))
             elif kind == "apex" and evo_view["apex"]:

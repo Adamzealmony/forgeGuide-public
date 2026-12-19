@@ -341,6 +341,15 @@ function shopBdStatusExtraThrallSocketHtml(thrall, runeByUid, runeIndex, runeGra
 function shopBdStatusExtraThrallHtml(spire, catalog) {
   const doc = catalog && catalog.thralls && typeof catalog.thralls === 'object' ? catalog.thralls : null;
   const kinds = shopBdStatusExtraIndex(doc && doc.kinds);
+  const bossKinds = shopBdStatusExtraIndex(doc && doc.bossKinds);
+  for (const key of Object.keys(kinds)) {
+    if (kinds[key] && kinds[key].boss && !bossKinds[key]) bossKinds[key] = kinds[key];
+  }
+  for (const key of Object.keys(bossKinds)) if (!kinds[key]) kinds[key] = bossKinds[key];
+  const bossRules = doc && doc.rules && typeof doc.rules === 'object' ? doc.rules : {};
+  const bossGradeRaw = shopBdStatusExtraNumber(bossRules.bossGrade);
+  const bossEveryRaw = shopBdStatusExtraNumber(bossRules.bossEverySeconds);
+  const bossShareRaw = shopBdStatusExtraNumber(bossRules.bossShare);
   const tempers = shopBdStatusExtraIndex(doc && doc.tempers);
   const runeIndex = shopBdStatusExtraIndex(doc && doc.runes);
   const grades = shopBdStatusExtraArray(doc && doc.grades);
@@ -348,6 +357,8 @@ function shopBdStatusExtraThrallHtml(spire, catalog) {
   for (const grade of grades) {
     if (grade && grade.id !== undefined && grade.id !== null) gradeMap[String(grade.id)] = grade;
   }
+  const bossGradeName = bossGradeRaw !== null && gradeMap[String(bossGradeRaw)] ? (gradeMap[String(bossGradeRaw)].name || ('阶位 ' + bossGradeRaw)) : '四阶';
+  const bossEveryText = bossEveryRaw !== null && bossEveryRaw > 0 ? String(Number(bossEveryRaw.toFixed(2))) : '10';
   const runeGradeNames = Array.isArray(doc && doc.runeGradeNames) ? doc.runeGradeNames : [];
 
   const rawThralls = Array.isArray(spire.thralls) ? spire.thralls : [];
@@ -377,6 +388,7 @@ function shopBdStatusExtraThrallHtml(spire, catalog) {
   if (!active) { active = thrallList[0]; activeFallback = true; }
   const activeKind = kinds[String(active.kind)] || null;
   const activeKindName = activeKind ? (activeKind.name || active.kind) : (active.kind !== undefined && active.kind !== null ? active.kind : '未知魔仆');
+  const activeIsBoss = !!(activeKind && (activeKind.boss || Object.prototype.hasOwnProperty.call(bossKinds, String(active.kind))));
   const activeUid = active.uid === undefined || active.uid === null ? '?' : active.uid;
 
   let totalSockets = 0, filledSockets = 0;
@@ -405,7 +417,8 @@ function shopBdStatusExtraThrallHtml(spire, catalog) {
   const level = active.level !== undefined && active.level !== null && shopBdStatusExtraNumber(active.level) !== null ? active.level : '?';
 
   html += '<div class="bdSetCard active"><div class="bdSlotHead"><strong>#' + shopBdStatusExtraEsc(activeUid) + ' ' +
-    shopBdStatusExtraEsc(activeKindName) + '</strong><span class="bdPill on">出战中</span></div>';
+    shopBdStatusExtraEsc(activeKindName) + '</strong>' + (activeIsBoss ? '<span class="bdPill on">首领魔仆</span>' : '') +
+    '<span class="bdPill on">出战中</span></div>';
 
   let attrs = '阶位：<b>' + shopBdStatusExtraEsc(gradeName) + '</b> · 秉性：<b>' + shopBdStatusExtraEsc(temperName) + '</b> · 强化等级：<b>Lv.' + shopBdStatusExtraEsc(level) + '</b>';
   const attrBits = [];
@@ -422,8 +435,16 @@ function shopBdStatusExtraThrallHtml(spire, catalog) {
     const moveName = activeKind.moveName !== undefined && activeKind.moveName !== null && String(activeKind.moveName) !== '' ? String(activeKind.moveName) : (activeKind.move || '');
     const moveDesc = activeKind.moveDesc !== undefined && activeKind.moveDesc !== null ? String(activeKind.moveDesc) : '';
     if (moveName || moveDesc) {
-      html += '<div class="bdMeta">招式：<b>' + shopBdStatusExtraEsc(moveName || '（无名称）') + '</b>' +
+      const moveLabel = activeIsBoss ? '天生绝招' : '招式';
+      html += '<div class="bdMeta">' + moveLabel + '：<b>' + shopBdStatusExtraEsc(moveName || '（无名称）') + '</b>' +
         (moveDesc ? ' — ' + shopBdStatusExtraEsc(moveDesc) : '') + '</div>';
+      if (activeIsBoss) {
+        const lowGrade = bossGradeRaw !== null && shopBdStatusExtraNumber(active.grade) !== null && Number(active.grade) < bossGradeRaw;
+        html += '<div class="bdMeta"><span class="bdPill on">首领魔仆</span> 天生绝招不占魔仆符文孔；<b>' +
+          shopBdStatusExtraEsc(bossGradeName) + '起每 ' + shopBdStatusExtraEsc(bossEveryText) + ' 秒自动施放</b>' +
+          (bossShareRaw !== null ? '；鉴定时 ' + shopBdStatusExtraEsc(bossGradeName) + '起有 ' + shopBdStatusExtraEsc(Math.round(bossShareRaw * 100)) + '% 概率落入首领池' : '') + '。' +
+          (lowGrade ? ' 当前存档阶位低于' + shopBdStatusExtraEsc(bossGradeName) + '（非自然鉴定结果）。' : '') + '</div>';
+      }
     } else {
       html += '<div class="hint">catalog 里这个魔仆种类没有 moveName / moveDesc 文本。</div>';
     }
@@ -440,12 +461,14 @@ function shopBdStatusExtraThrallHtml(spire, catalog) {
     html += '<details><summary class="hint">其它魔仆（' + shopBdStatusExtraEsc(others.length) + ' 只，仅列名称）</summary><ul class="bdTierList">';
     for (const t of others) {
       const kind = kinds[String(t.kind)] || null;
+      const otherIsBoss = !!(kind && (kind.boss || Object.prototype.hasOwnProperty.call(bossKinds, String(t.kind))));
       const g = gradeMap[String(t.grade)] || null;
       const temper = tempers[String(t.temper)] || null;
       const socks = Array.isArray(t.sockets) ? t.sockets : [];
       let sockFilled = 0;
       for (const uid of socks) if (uid !== 0 && uid !== '0' && uid !== null && uid !== undefined && uid !== '') sockFilled++;
       html += '<li><b>#' + shopBdStatusExtraEsc(t.uid) + ' ' + shopBdStatusExtraEsc(kind ? (kind.name || t.kind) : t.kind) + '</b> ' +
+        (otherIsBoss ? '<span class="bdPill on">首领</span> ' : '') +
         '<small>' + shopBdStatusExtraEsc(g ? g.name : ('阶位 ' + t.grade)) + ' · ' + shopBdStatusExtraEsc(temper ? temper.name : t.temper) +
         ' · Lv.' + shopBdStatusExtraEsc(t.level) + ' · 符文 ' + shopBdStatusExtraEsc(sockFilled) + '/' + shopBdStatusExtraEsc(socks.length) + '</small></li>';
     }
@@ -453,7 +476,7 @@ function shopBdStatusExtraThrallHtml(spire, catalog) {
   }
 
   html += '<div class="hint">口径：出战取 <code>thrall_active</code> 对应的 uid（无效/为 0 时按 catalog 的 loadNormalization 回退到 <code>thralls[0]</code>）；' +
-    '种类名、阶位、秉性、招式、魔仆符文与 <code>effectByGrade</code> 效果文本取自 <code>catalog.thralls</code>；' +
+    '种类名、阶位、秉性、招式、魔仆符文与 <code>effectByGrade</code> 效果文本取自 <code>catalog.thralls</code>（首领种类取自 <code>bossKinds</code>，含天生绝招与每 ' + shopBdStatusExtraEsc(bossEveryText) + ' 秒说明）；' +
     'atk / speed / growth 只是存档原值，未按等级或秉性做换算。魔仆与魔仆符文的效果<b>未计入</b>上方实时判定。</div>';
   return html;
 }
@@ -519,7 +542,7 @@ function shopBdStatusExtraCharacterHtml(counts) {
   const nativeText = character.nativeText !== undefined && character.nativeText !== null ? String(character.nativeText) : '';
   if (nativeText) html += '<div class="hint">本命加成（目录原文，仅展示）：' + shopBdStatusExtraEsc(nativeText) + '</div>';
 
-  html += '<div class="hint">角色被动文本与 passive 数值均为 catalog 原值，<b>不做属性换算</b>，也未计入上方实时判定；只有自带纹章（若有）计入纹章合计与共鸣/纹章档。</div>';
+  html += '<div class="hint">角色被动文本与 passive 数值均为 catalog 原值，<b>不做属性换算</b>，也未计入上方实时判定；角色自身只有自带纹章（若有）计入纹章合计与共鸣/纹章档，装备（含尾翼关联纹章）、符文与纹章十由装备计数。</div>';
   return html;
 }
 
@@ -540,12 +563,12 @@ function shopBdStatusExtraHtml(gears, counts) {
     }
 
     let html = '<div class="bdSection"><h2>刻纹盘 / 魔仆 / 角色被动（补充状态）</h2>';
-    html += '<div class="bdMeta"><span class="bdPill on">已计入上方</span> 本区内容中，只有<b>角色自带纹章（若有）</b>已计入 <code>shopBdCrestCounts</code>（有则纹章合计 +1）：' +
+    html += '<div class="bdMeta"><span class="bdPill on">已计入上方</span> 已穿装备的纹章（含尾翼的 2 个关联纹章）、已镶符文与纹章十由装备计数；本区内容中，只有<b>角色自带纹章（若有）</b>也已计入 <code>shopBdCrestCounts</code>（有则纹章合计 +1）：' +
       '参与上方「当前共鸣」与「纹章 2 / 4 / 6 档」，<b>不参与</b>「阵营套装」。' +
       '当前已穿装备 <b>' + shopBdStatusExtraEsc(gearList.length) + '</b> 件' +
-      (crestKnown ? '、纹章合计 <b>' + shopBdStatusExtraEsc(crestTotal) + '</b> 枚（counts 合计，含角色自带）' : '') + '。</div>';
+      (crestKnown ? '、纹章合计 <b>' + shopBdStatusExtraEsc(crestTotal) + '</b> 枚（counts 合计，含角色自带与尾翼关联纹章）' : '') + '。</div>';
     html += '<div class="bdMeta"><span class="bdPill warn">仅展示 · 未计入</span> 刻纹盘节点与无尽等级、魔仆与魔仆符文、角色被动（passive 文本与数值）均<b>没有</b>纳入上方「当前共鸣 / 纹章 2 / 4 / 6 档 / 阵营套装」的实时判定；' +
-      '本区只按存档与 1.2.0 目录原文展示，不做属性换算。</div>';
+      '本区只按存档与 ' + shopBdStatusExtraEsc(shopCatalog && shopCatalog.version ? shopCatalog.version : '当前') + ' 目录原文展示，不做属性换算。</div>';
 
     try { html += shopBdStatusExtraTalentHtml(spire, shopCatalog); }
     catch (err) { html += '<div class="bdMeta"><b>刻纹盘</b> <span class="bdPill warn">读取失败</span> <span class="hint">该部分数据格式异常，已跳过。</span></div>'; }

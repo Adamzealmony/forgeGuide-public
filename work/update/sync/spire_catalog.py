@@ -567,6 +567,7 @@ def build_catalog(
         "enhanceCaps", "enhanceTop", "enhancePastCost", "enhancePastCostStep",
         "enhancePastGrowth", "enhancePoints", "plainSocketMax", "artifactSocketMax",
         "socketCosts", "socketOdds", "socketGradeScale", "socketArtifactScale",
+        "wingRules",
     ):
         if field in rules:
             catalog["spire"][field] = rules[field]

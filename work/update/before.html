@@ -364,21 +364,356 @@ body.shopOpen{overflow:hidden}
 .bdWarnBox .hint{color:#e4b9a9}
 @media(max-width:720px){.bdGrid,.bdCrestGrid,.bdSetGrid{grid-template-columns:1fr}}
 </style>
-<div id=app><header><svg width="29" height="29" viewBox="0 0 32 32" fill="currentColor"><path d="M2 9h28l-2 4-8 3v6l6 3v2H6v-2l6-3v-6H8zM14 1l1.7 3.3L19 6l-3.3 1-1.7 2-1.4-2L9 6l3.6-1.7z"/></svg><strong>锻炉手册</strong><small>装备大师 1.1.2</small><span>离线资料库</span><button id=shopBtn disabled>高塔工坊</button><button id=patchBtn onclick="document.getElementById('patchNotes').hidden=false">1.2.0 新机制</button><button id=fav>☆ 收藏</button></header><div id=shopLockHint>高塔工坊尚未解锁：正在读取高塔存档…</div>
+<style>
+/* 魔仆页（1.2.x）：队伍/符文库双子页签、首领魔仆、战斗属性预览与符文新建向导。
+   所有新增选择器均以 thrall 前缀命名，只作用于本页结构。 */
+.thrallPage{--thrall-gold:#ffd285;--thrall-gold-deep:#c99b4d;--thrall-ink:#0b1218;--thrall-panel:#121b23;--thrall-panel2:#16232d;--thrall-line:#2d3d49;--thrall-text:#f2f5f7;--thrall-muted:#a6b6c6;--thrall-danger:#ff9d8a;max-width:1120px;margin:0 auto;padding-bottom:18px;color:var(--thrall-text)}
+.thrallPage h2,.thrallPage h3,.thrallPage h4{margin:0;font-weight:700;color:#fff1da;letter-spacing:.3px;font-family:inherit}
+.thrallPage p{margin:0}
+.thrallPage small{font-size:11.5px}
+.thrallPage .shopCard{background:linear-gradient(180deg,#131f28,#101920);border-color:var(--thrall-line)}
+.thrallEyebrow{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:11.5px;font-weight:700;letter-spacing:1.1px;color:#d9b883;text-transform:uppercase}
+.thrallVersion{display:inline-block;padding:1px 8px;border:1px solid #5b4a2e;border-radius:999px;background:#2b2419;color:var(--thrall-gold);font-size:10.5px;letter-spacing:.4px;font-weight:700;text-transform:none}
+.thrallSectionTitle{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:700;letter-spacing:.4px;color:var(--thrall-gold)}
+.thrallSectionTitle::before{content:'';width:3px;height:13px;border-radius:2px;background:linear-gradient(180deg,#ffd285,#b7863e);flex:none}
+.thrallSectionTitle small{font-size:11px;font-weight:500;color:#9fb1bf;letter-spacing:0}
+
+/* Hero / overview */
+.thrallHero{position:relative;overflow:hidden;padding:17px 20px 15px!important;margin-top:2px!important;border-color:#3a4b58!important;background:radial-gradient(120% 160% at 100% 0%,rgba(255,210,133,.13),transparent 55%),linear-gradient(180deg,#17242e,#101920 72%)!important}
+.thrallHero::after{content:'';position:absolute;left:0;right:0;top:0;height:2px;background:linear-gradient(90deg,#b98b45,#ffd285 35%,rgba(255,210,133,0) 80%);opacity:.75;pointer-events:none}
+.thrallHeroTop{display:flex;align-items:flex-start;justify-content:space-between;gap:16px 22px;flex-wrap:wrap}
+.thrallHeroCopy{min-width:0;flex:1 1 440px}
+.thrallHeroTitle{font-size:22px;line-height:1.25;margin:5px 0 4px!important}
+.thrallHeroDesc{font-size:12.5px;line-height:1.7;color:#b9c9d5;max-width:720px}
+.thrallHeroActions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px;flex:0 1 auto;padding-top:4px}
+.thrallDraftState{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;line-height:1.3;color:#9fb6c5;background:rgba(9,15,20,.55);border:1px solid #2b3d4a;border-radius:999px;padding:5px 10px;white-space:nowrap}
+.thrallDraftState::before{content:'';width:6px;height:6px;border-radius:50%;background:#70a98e;flex:none}
+.thrallDraftState.thrallDraftDirty{color:#ffe0a8;border-color:#6b5736;background:#2b2419}
+.thrallDraftState.thrallDraftDirty::before{background:#ffc363;box-shadow:0 0 7px rgba(255,195,99,.85)}
+.thrallStats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:14px}
+.thrallStat{position:relative;display:flex;flex-direction:column;gap:2px;min-width:0;background:rgba(8,14,19,.58);border:1px solid #293b48;border-left:3px solid #c9a15c;border-radius:9px;padding:9px 12px 9px 13px}
+.thrallStat:nth-child(2){border-left-color:#6da9d9}
+.thrallStat:nth-child(3){border-left-color:#7fc7a2}
+.thrallStat:nth-child(4){border-left-color:#b795e6}
+.thrallStatLabel{font-size:11px;font-weight:700;letter-spacing:.6px;color:#a8bac8}
+.thrallStatValue{font-size:24px;line-height:1.2;font-weight:750;color:#ffe3ae;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.thrallStatValueName{font-size:16.5px;line-height:1.35;padding:3px 0 2px;color:#fff1da;letter-spacing:.2px}
+.thrallStat small{font-size:11px;color:#8fa3b2;line-height:1.45}
+.thrallStat[data-thrall-stat="cores"] .thrallStatValue{display:flex;align-items:center}
+.thrallCoresInput{width:100%;min-width:0;max-width:130px;background:#0c151c;border:1px solid #34495a;border-radius:7px;padding:3px 8px;font-size:20px;font-weight:700;line-height:1.3;color:#ffe3ae;font-variant-numeric:tabular-nums;min-height:34px}
+.thrallCoresInput:focus{border-color:var(--thrall-gold);outline:2px solid rgba(255,210,133,.35);outline-offset:1px}
+.thrallHeroFoot{display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px;margin-top:12px;padding-top:10px;border-top:1px dashed #2b3b48}
+.thrallGift{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#d5dfe6;cursor:pointer;white-space:nowrap}
+.thrallGift input{width:15px;height:15px;accent-color:#e5b968;cursor:pointer;padding:0;margin:0}
+.thrallHeroNote{font-size:11.5px;line-height:1.6;color:#8fa3b2;flex:1 1 320px;min-width:0}
+
+/* Buttons */
+.thrallBtn{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:36px;padding:8px 13px;border:1px solid #3a4d5b;border-radius:8px;background:linear-gradient(180deg,#1d2a35,#17222b);color:#e6edf2;font:inherit;font-size:13px;font-weight:600;line-height:1.25;letter-spacing:.2px;cursor:pointer;white-space:nowrap;transition:background .15s,border-color .15s,color .15s,box-shadow .15s,transform .15s;text-decoration:none}
+.thrallBtn:hover{background:linear-gradient(180deg,#263642,#1b2833);border-color:#536b7d;color:#fff}
+.thrallBtn:active{transform:translateY(1px)}
+.thrallBtn:focus-visible{outline:2px solid var(--thrall-gold);outline-offset:2px}
+.thrallBtn:disabled,.thrallBtn[disabled]{opacity:.42;cursor:not-allowed;filter:saturate(.5);box-shadow:none;transform:none}
+.thrallBtn:disabled:hover,.thrallBtn[disabled]:hover{background:linear-gradient(180deg,#1d2a35,#17222b);border-color:#3a4d5b;color:#e6edf2}
+.thrallBtnPrimary,.thrallBtnGold{background:linear-gradient(180deg,#f8d797,#e5bb66);border-color:#f3d18c;color:#2a1f0d;box-shadow:0 2px 12px rgba(255,202,112,.16),inset 0 1px 0 rgba(255,255,255,.28);text-shadow:none}
+.thrallBtnPrimary:hover,.thrallBtnGold:hover{background:linear-gradient(180deg,#ffe4af,#f0c979);border-color:#ffe4af;color:#211708;box-shadow:0 4px 16px rgba(255,202,112,.24)}
+.thrallBtnPrimary:disabled:hover,.thrallBtnGold:disabled:hover,.thrallBtnPrimary[disabled]:hover,.thrallBtnGold[disabled]:hover{background:linear-gradient(180deg,#f8d797,#e5bb66);border-color:#f3d18c;color:#2a1f0d}
+.thrallBtnDanger{background:linear-gradient(180deg,#2b1f1d,#231918);border-color:#5b3d37;color:#ffb4a4}
+.thrallBtnDanger:hover{background:linear-gradient(180deg,#3a2724,#2c1e1c);border-color:#8a554a;color:#ffd0c5}
+.thrallBtnGhost{background:transparent;border-color:transparent;color:#a9bbc8;box-shadow:none}
+.thrallBtnGhost:hover{background:#1b2832;border-color:#334552;color:#e6edf2}
+.thrallBtnSm{min-height:30px;padding:5px 9px;font-size:12px;border-radius:7px;font-weight:600}
+.thrallBtnCta{min-height:46px;padding:11px 20px;font-size:15px;font-weight:750;border-radius:10px;letter-spacing:.3px;box-shadow:0 6px 22px rgba(255,196,99,.2),inset 0 1px 0 rgba(255,255,255,.3)}
+
+/* Subtabs */
+.thrallSubtabs{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:13px 0 2px;padding-bottom:9px;border-bottom:1px solid #263642}
+.thrallSubtab{display:inline-flex;align-items:center;gap:7px;padding:8px 15px;min-height:38px;border:1px solid transparent;border-radius:9px;background:transparent;color:#a8bac8;font:inherit;font-size:13.5px;font-weight:700;letter-spacing:.3px;cursor:pointer;transition:background .15s,color .15s,border-color .15s}
+.thrallSubtab:hover{background:#17232d;color:#e9eff3}
+.thrallSubtab.on{background:linear-gradient(180deg,#332b1f,#282219);border-color:#6b5736;color:var(--thrall-gold);box-shadow:inset 0 1px 0 rgba(255,221,163,.12)}
+.thrallSubtab:focus-visible{outline:2px solid var(--thrall-gold);outline-offset:2px}
+.thrallTabCount{display:inline-flex;align-items:center;justify-content:center;min-width:22px;padding:1px 6px;border-radius:999px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.08);font-size:11px;font-weight:700;color:#d4dee5;font-variant-numeric:tabular-nums}
+.thrallSubtab.on .thrallTabCount{background:#44371f;border-color:#725a32;color:#ffe0a8}
+.thrallPanel{min-width:0}
+.thrallPanel:focus{outline:none}
+
+/* Form primitives */
+.thrallField{display:flex;flex-direction:column;gap:5px;min-width:0;font-size:12px;color:var(--thrall-muted)}
+.thrallField>span:first-child{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:12px;font-weight:700;color:#c8d6e0;letter-spacing:.2px}
+.thrallField>span:first-child small{font-weight:500;color:#8fa3b2;font-size:11px}
+.thrallSelect,.thrallInput{display:block;width:100%;max-width:none;min-width:0;min-height:38px;padding:8px 10px;background:#0d161d;border:1px solid #354856;border-radius:8px;color:#f1f5f7;font:inherit;font-size:13px;line-height:1.3;color-scheme:dark;transition:border-color .15s,box-shadow .15s,background .15s}
+.thrallSelect{cursor:pointer;padding-right:8px}
+.thrallSelect:hover,.thrallInput:hover{border-color:#4c6577;background:#101b23}
+.thrallSelect:focus,.thrallInput:focus{outline:none;border-color:var(--thrall-gold);box-shadow:0 0 0 2px rgba(255,210,133,.2)}
+.thrallSelect:disabled{opacity:.55;cursor:not-allowed;border-style:dashed}
+.thrallInput{font-variant-numeric:tabular-nums;font-weight:600;color:#fff0d4}
+.thrallSelectSm{min-height:32px;padding:5px 8px;font-size:12px;width:auto;min-width:88px}
+.thrallFormGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;align-items:start;margin:9px 0 6px}
+.thrallFieldNote{font-size:11.5px;line-height:1.65;color:#9fb2c0;margin:8px 0 0!important}
+.thrallFieldNote b{color:#e7d2ac;font-weight:600}
+.thrallClampNote{display:block;min-height:0;font-size:11px;line-height:1.45;color:#ffc98a;font-weight:500}
+.thrallClampNote:empty{display:none}
+.thrallFormActions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:13px}
+
+/* Add-thrall card */
+.thrallAddCard{margin-top:12px!important;padding:12px 16px!important;background:linear-gradient(180deg,#121c25,#0f1820)!important}
+.thrallAddHead{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:9px}
+.thrallAddHint{font-size:11.5px;color:#8fa3b2;line-height:1.5}
+.thrallAddBar{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px}
+.thrallAddBar .thrallField{flex:1 1 140px;min-width:132px}
+.thrallAddBar .thrallFieldKind{flex:2.4 1 250px;min-width:215px}
+.thrallAddBar .thrallBtn{flex:0 0 auto;min-height:38px}
+.thrallAddNote{font-size:11.5px;line-height:1.65;color:#9fb1c0;margin-top:8px!important}
+
+/* Team layout */
+.thrallTeamGrid{display:grid;grid-template-columns:minmax(250px,296px) minmax(0,1fr);gap:16px;align-items:start;margin-top:13px}
+.thrallRoster{min-width:0;position:sticky;top:0}
+.thrallRosterHead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:1px 2px 9px}
+.thrallRosterCount{font-size:11.5px;font-weight:600;color:#9fb1c0;background:rgba(255,255,255,.04);border:1px solid #2b3d4a;border-radius:999px;padding:2px 9px}
+.thrallRosterEmpty{display:flex;flex-direction:column;gap:5px;padding:16px 14px;border:1px dashed #3a4e5d;border-radius:10px;background:rgba(11,18,24,.55);font-size:12px;line-height:1.6;color:#95a8b7}
+.thrallRosterEmpty b{font-size:13px;color:#dbe5eb}
+.thrallRosterCard{position:relative;display:flex;flex-direction:column;gap:6px;width:100%;text-align:left;padding:11px 12px 11px 14px;margin:0 0 9px;border:1px solid #2d3d49;border-left:4px solid var(--thrall-grade,#8499aa);border-radius:10px;background:linear-gradient(180deg,#131f28,#0f1820);color:#eef3f6;font:inherit;cursor:pointer;transition:border-color .15s,background .15s,box-shadow .15s,transform .15s;white-space:normal}
+.thrallRosterCard:last-child{margin-bottom:0}
+.thrallRosterCard:hover{background:linear-gradient(180deg,#1b2935,#121d26);border-color:#435b6d;border-left-color:var(--thrall-grade,#8499aa);transform:translateY(-1px)}
+.thrallRosterCard:focus-visible{outline:2px solid var(--thrall-gold);outline-offset:2px}
+.thrallRosterCard.thrallSelected{border-color:#d9b673;border-left-color:var(--thrall-grade,#ffd285);background:linear-gradient(180deg,#28271f,#161e24);box-shadow:0 0 0 2px rgba(255,210,133,.14),0 8px 22px rgba(0,0,0,.24)}
+.thrallRosterCard.thrallRosterBoss.thrallSelected{background:linear-gradient(180deg,#2e271c,#191e22)}
+.thrallRosterCard.thrallGrade0{--thrall-grade:#8fa4b3}
+.thrallRosterCard.thrallGrade1{--thrall-grade:#69c9a8}
+.thrallRosterCard.thrallGrade2{--thrall-grade:#6aa9ff}
+.thrallRosterCard.thrallGrade3{--thrall-grade:#c79dff}
+.thrallRosterCard.thrallGrade4{--thrall-grade:#ffb15c}
+.thrallRosterTop{display:flex;align-items:center;flex-wrap:wrap;gap:5px 6px;min-width:0}
+.thrallRosterName{font-size:15px;font-weight:750;color:#fff3e0;letter-spacing:.2px;line-height:1.35;overflow-wrap:anywhere}
+.thrallRosterChips{display:flex;align-items:center;flex-wrap:wrap;gap:4px 5px}
+.thrallRosterLv{margin-left:auto;font-size:11px;font-weight:700;color:#cfdbe3;font-variant-numeric:tabular-nums;background:rgba(255,255,255,.04);border-radius:5px;padding:1px 5px}
+.thrallRosterSkill{font-size:11.5px;line-height:1.5;color:#c2d0da;overflow-wrap:anywhere}
+.thrallRosterBoss .thrallRosterSkill{color:#ffd79c}
+.thrallRosterStats{display:flex;flex-wrap:wrap;gap:3px 12px;font-size:11px;color:#8fa3b2;border-top:1px dashed #273844;padding-top:6px;margin-top:1px}
+.thrallRosterStats b{color:#ffe0a8;font-weight:700;font-variant-numeric:tabular-nums}
+
+/* Chips */
+.thrallGradeChip,.thrallTemperChip,.thrallQBadge,.thrallBossChip,.thrallActiveChip,.thrallIdleChip,.thrallGroupChip,.thrallDupChip,.thrallLegendChip{display:inline-flex;align-items:center;justify-content:center;gap:3px;border-radius:999px;font-size:11px;line-height:1.35;font-weight:700;letter-spacing:.2px;padding:1px 7px;white-space:nowrap;vertical-align:middle}
+.thrallGradeChip0{color:#b8c8d5;background:rgba(143,164,179,.16);border:1px solid rgba(143,164,179,.42)}
+.thrallGradeChip1{color:#8fe3c6;background:rgba(105,201,168,.15);border:1px solid rgba(105,201,168,.42)}
+.thrallGradeChip2{color:#9ec7ff;background:rgba(106,169,255,.15);border:1px solid rgba(106,169,255,.44)}
+.thrallGradeChip3{color:#e0c3ff;background:rgba(199,157,255,.16);border:1px solid rgba(199,157,255,.48)}
+.thrallGradeChip4{color:#ffd09a;background:rgba(255,177,92,.17);border:1px solid rgba(255,177,92,.52)}
+.thrallTemperChip{color:#c6d3dc;background:rgba(255,255,255,.045);border:1px solid #334653}
+.thrallBossChip{color:#ffe0a8;background:linear-gradient(135deg,#57381b,#332416);border:1px solid #a5743a;box-shadow:0 0 0 1px rgba(255,190,100,.08) inset;letter-spacing:.5px}
+.thrallActiveChip{color:#b6f0c9;background:rgba(88,184,124,.17);border:1px solid rgba(106,199,140,.48)}
+.thrallIdleChip{color:#96a9b7;background:rgba(255,255,255,.035);border:1px solid #31424e}
+.thrallGroupChip{color:#b8c9d5;background:rgba(255,255,255,.045);border:1px solid #334653;font-weight:600}
+.thrallDupChip{color:#d8c7aa;background:rgba(255,255,255,.04);border:1px dashed #4b5d69;font-weight:600}
+.thrallLegendChip{color:#ffd58f;background:rgba(160,110,40,.22);border:1px solid #8a6634;font-weight:700}
+.thrallQ0{--thrall-q:#a9b9c7;--thrall-qbg:rgba(169,185,199,.12);--thrall-qline:rgba(169,185,199,.38)}
+.thrallQ1{--thrall-q:#75bdf7;--thrall-qbg:rgba(117,189,247,.13);--thrall-qline:rgba(117,189,247,.44)}
+.thrallQ2{--thrall-q:#ffc363;--thrall-qbg:rgba(255,195,99,.14);--thrall-qline:rgba(255,195,99,.48)}
+.thrallQBadge{color:var(--thrall-q,#c3d1db);background:var(--thrall-qbg,rgba(255,255,255,.06));border:1px solid var(--thrall-qline,#3a4b58)}
+
+/* Detail */
+.thrallDetail{min-width:0;display:flex;flex-direction:column;gap:11px}
+.thrallDetailEmpty{min-height:200px;align-items:stretch;justify-content:center}
+.thrallEmptyCard{display:flex;flex-direction:column;gap:6px;padding:26px 20px;border:1px dashed #3a4e5d;border-radius:11px;background:rgba(11,18,24,.5);font-size:12.5px;line-height:1.65;color:#95a8b7;text-align:center}
+.thrallEmptyCard b{font-size:15px;color:#e8edf1}
+.thrallDetailHead{display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:9px 12px;padding:2px 2px 0}
+.thrallDetailTitleWrap{min-width:0;flex:1 1 260px}
+.thrallDetailTitle{font-size:24px;line-height:1.25;margin:3px 0 6px!important;color:#fff3dd;letter-spacing:.4px;font-weight:750;overflow-wrap:anywhere}
+.thrallDetailChips{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
+.thrallDetailActions{display:flex;align-items:center;flex-wrap:wrap;gap:7px;padding-top:2px}
+.thrallSection{background:linear-gradient(180deg,#131f28,#101920);border:1px solid #2f404d;border-radius:11px;padding:13px 15px;min-width:0}
+.thrallSectionHead{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:5px 12px;margin-bottom:2px}
+.thrallSectionHint{font-size:11.5px;line-height:1.5;color:#8fa3b2;flex:1 1 220px;text-align:right}
+.thrallBossBanner{position:relative;overflow:hidden;background:linear-gradient(135deg,rgba(112,66,25,.46),rgba(35,26,20,.94) 62%,#161d21);border:1px solid #805a31;border-left:4px solid #ffb85c;border-radius:11px;padding:12px 15px 11px;box-shadow:0 8px 24px rgba(0,0,0,.2)}
+.thrallBossBannerHead{display:flex;align-items:center;flex-wrap:wrap;gap:6px 9px;font-size:12px;color:#e5cda9}
+.thrallBossBannerHead b{font-size:16px;color:#ffe2ae;font-weight:750;letter-spacing:.3px}
+.thrallBossCadence{margin-left:auto;font-size:11.5px;font-weight:700;color:#ffe0a8;background:rgba(60,40,18,.65);border:1px solid #946b39;border-radius:999px;padding:3px 10px;white-space:nowrap}
+.thrallBossBanner p{font-size:13px;line-height:1.7;color:#f3e3ca;margin:7px 0 4px!important}
+.thrallBossBanner small{display:block;font-size:11.5px;line-height:1.6;color:#cbb38f}
+.thrallSkillBox{background:#101a22;border:1px solid #2c3e4c;border-left:3px solid #6fa8c9;border-radius:10px;padding:11px 14px}
+.thrallSkillHead{display:flex;align-items:center;flex-wrap:wrap;gap:6px 9px;font-size:12px;color:#c9d6df}
+.thrallSkillHead b{font-size:14px;color:#e9f1f6;font-weight:700}
+.thrallSkillCadence{margin-left:auto;font-size:11.5px;font-weight:600;color:#a9c9df;background:rgba(58,95,120,.22);border:1px solid #36566d;border-radius:999px;padding:2px 9px;white-space:nowrap}
+.thrallSkillBox p{font-size:12.5px;line-height:1.7;color:#cbd8e1;margin:6px 0 4px!important}
+.thrallSkillBox small{display:block;font-size:11.5px;line-height:1.55;color:#8fa3b2}
+.thrallBossRuleNote{font-size:11.5px;line-height:1.7;color:#ffd9a3;background:rgba(86,60,29,.35);border:1px solid #5c482b;border-radius:7px;padding:6px 9px;margin:8px 0 0!important}
+
+/* Combat preview */
+.thrallPreview{margin-top:11px;background:linear-gradient(135deg,#0f1d27,#0c151c 70%);border:1px solid #355166;border-left:3px solid #7fc7e8;border-radius:10px;padding:12px 14px 11px}
+.thrallPreviewHead{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 10px}
+.thrallPreviewTag{font-size:10.5px;font-weight:700;letter-spacing:.4px;color:#a9c9df;background:rgba(58,95,120,.22);border:1px solid #36566d;border-radius:999px;padding:2px 8px;white-space:nowrap}
+.thrallPreviewMetrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0 8px}
+.thrallMetric{display:flex;flex-direction:column;gap:2px;min-width:0;background:rgba(7,13,18,.62);border:1px solid #283d4c;border-radius:9px;padding:8px 10px 7px}
+.thrallMetric span{font-size:11px;font-weight:700;letter-spacing:.3px;color:#a9bbc8}
+.thrallMetric b{font-size:23px;line-height:1.15;font-weight:750;color:#ffe2ad;font-variant-numeric:tabular-nums;letter-spacing:.2px}
+.thrallMetric small{font-size:10.5px;line-height:1.45;color:#8499a8}
+.thrallPreviewFormula{font-size:11.5px;line-height:1.65;color:#bccbd6;background:rgba(7,13,18,.55);border:1px dashed #2f485a;border-radius:7px;padding:6px 9px}
+.thrallPreviewFormula b{color:#ffd58f;font-weight:700;font-variant-numeric:tabular-nums}
+.thrallPreviewNote{font-size:11px;line-height:1.7;color:#8ea3b2;margin-top:7px!important}
+.thrallPreviewBoss{font-size:11.5px;line-height:1.65;color:#ffd9a0;background:rgba(86,60,29,.28);border:1px solid rgba(140,100,56,.44);border-radius:7px;padding:6px 9px;margin-top:7px!important}
+
+/* Rune sockets */
+.thrallSocketSection .thrallSectionHint{text-align:left;flex-basis:100%}
+.thrallSocketGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(228px,1fr));gap:10px;margin-top:9px}
+.thrallSocket{display:flex;flex-direction:column;gap:7px;min-width:0;border:1px solid #2d3f4c;border-radius:10px;padding:10px 11px 10px 12px;background:linear-gradient(180deg,#0f1922,#0c141b)}
+.thrallSocketFilled{border-left:4px solid var(--thrall-q,#ffd285);background:linear-gradient(180deg,#13212b,#0d161d)}
+.thrallSocketEmpty{border-style:dashed;border-color:#3b5060;background:rgba(10,17,23,.55)}
+.thrallSocketHead{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.thrallSocketNo{font-size:11px;font-weight:700;letter-spacing:.5px;color:#a9bbc8}
+.thrallSocketFilledTag{font-size:10.5px;font-weight:700;color:#b7e8c6;background:rgba(88,184,124,.14);border:1px solid rgba(106,199,140,.38);border-radius:999px;padding:1px 7px}
+.thrallEmptyTag{font-size:10.5px;font-weight:700;color:#95a8b7;background:rgba(255,255,255,.03);border:1px dashed #425868;border-radius:999px;padding:1px 7px}
+.thrallSocketRune{display:flex;align-items:center;flex-wrap:wrap;gap:5px 7px;font-size:14px;line-height:1.4;color:#f4f7f9;min-height:24px}
+.thrallSocketRune b{font-weight:750;color:#fff1da;overflow-wrap:anywhere}
+.thrallSocketPlaceholder{font-size:11.5px;line-height:1.55;color:#8fa3b2}
+.thrallSocketEffect{font-size:11.5px;line-height:1.65;color:#c2d0da;min-height:38px;overflow-wrap:anywhere}
+.thrallSocketEmpty .thrallSocketRune{flex-direction:column;align-items:flex-start;gap:2px}
+.thrallSocketControls{display:flex;flex-direction:column;gap:7px;margin-top:auto}
+.thrallSocketSelect{width:100%;min-width:0;min-height:34px;padding:6px 8px;font-size:12px}
+.thrallSocketActions{display:flex;flex-wrap:wrap;gap:6px}
+.thrallSocketActions .thrallBtn{flex:1 1 auto}
+
+/* Rune library */
+.thrallRuneHero{margin-top:2px!important;padding:15px 18px 13px!important;background:radial-gradient(120% 150% at 100% 0%,rgba(255,210,133,.1),transparent 55%),linear-gradient(180deg,#15222c,#101920 75%)!important}
+.thrallRuneHeroTop{display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:12px 18px}
+.thrallRuneHeroTop>div:first-child{min-width:0;flex:1 1 420px}
+.thrallRuneHeroTitle{font-size:21px;line-height:1.3;margin:4px 0 5px!important;display:flex;align-items:center;flex-wrap:wrap;gap:7px}
+.thrallRuneHeroCount{font-size:11.5px;font-weight:700;letter-spacing:.2px;color:var(--thrall-gold);background:#2c261c;border:1px solid #5a482b;border-radius:999px;padding:2px 9px}
+.thrallRuneHeroDesc{font-size:12.5px;line-height:1.7;color:#b9c9d5;max-width:720px}
+.thrallRuneToolbar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:12px;padding-top:11px;border-top:1px dashed #2b3b48}
+.thrallSearchWrap{position:relative;display:flex;align-items:center;flex:1 1 250px;min-width:0}
+.thrallSearchIcon{position:absolute;left:10px;top:50%;transform:translateY(-50%);font-size:16px;line-height:1;color:#7f96a7;pointer-events:none}
+.thrallSearchInput{width:100%;min-width:0;min-height:38px;padding:8px 11px 8px 31px;background:#0c151c;border:1px solid #354856;border-radius:9px;color:#f1f5f7;font:inherit;font-size:13px;line-height:1.3;color-scheme:dark}
+.thrallSearchInput::placeholder{color:#7c91a1}
+.thrallSearchInput:hover{border-color:#4c6577}
+.thrallSearchInput:focus{outline:none;border-color:var(--thrall-gold);box-shadow:0 0 0 2px rgba(255,210,133,.2)}
+.thrallFilter{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:600;color:#9fb2c0;white-space:nowrap}
+.thrallFilter .thrallSelect{width:auto;flex:0 0 auto;min-width:106px;min-height:36px;padding:6px 9px;font-size:12px}
+.thrallRuneResult{margin-left:auto;font-size:11.5px;color:#9fb2c0;white-space:nowrap;font-variant-numeric:tabular-nums}
+.thrallRuneEmpty{display:flex;flex-direction:column;align-items:flex-start;gap:8px;margin-top:12px!important;padding:20px 18px!important;font-size:12.5px;line-height:1.7;color:#9fb2c0}
+.thrallRuneEmpty b{font-size:15px;color:#e8edf1}
+.thrallRuneGroups{min-width:0}
+.thrallRuneGroup{margin-top:13px}
+.thrallRuneGroupHead{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:8px 11px;margin:0 0 9px;border:1px solid #2d3f4c;border-radius:9px;background:linear-gradient(180deg,#15232d,#111b23);color:#e9eff3;font:inherit;font-size:13.5px;font-weight:700;letter-spacing:.3px;cursor:pointer;transition:border-color .15s,background .15s}
+.thrallRuneGroupHead:hover{background:linear-gradient(180deg,#1a2a36,#131e27);border-color:#4b6375}
+.thrallRuneGroupHead:focus-visible{outline:2px solid var(--thrall-gold);outline-offset:2px}
+.thrallGroupArrow{display:inline-flex;align-items:center;justify-content:center;width:14px;color:var(--thrall-gold);font-size:12px;flex:none}
+.thrallGroupName{color:#f4e7d0}
+.thrallGroupCount{margin-left:auto;font-size:11px;font-weight:600;color:#a5b7c5;background:rgba(255,255,255,.04);border:1px solid #2f4150;border-radius:999px;padding:1px 8px;font-variant-numeric:tabular-nums}
+.thrallRuneGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:11px;align-items:stretch}
+.thrallRuneCard{position:relative;display:flex;flex-direction:column;gap:8px;min-width:0;background:linear-gradient(180deg,#13202a,#0f1820);border:1px solid #2b3d49;border-left:4px solid var(--thrall-q,#8fa3b2);border-radius:11px;padding:11px 12px 10px 13px;transition:border-color .15s,box-shadow .15s,transform .15s}
+.thrallRuneCard.thrallQuality0{--thrall-q:#a9b9c7}
+.thrallRuneCard.thrallQuality1{--thrall-q:#75bdf7}
+.thrallRuneCard.thrallQuality2{--thrall-q:#ffc363}
+.thrallRuneCard:hover{border-color:#4b6274;border-left-color:var(--thrall-q,#8fa3b2);transform:translateY(-1px);box-shadow:0 9px 22px rgba(0,0,0,.22)}
+.thrallRuneEquipped{background:linear-gradient(180deg,#1b2427,#111a20);box-shadow:inset 0 0 0 1px rgba(255,210,133,.12)}
+.thrallRuneTop{display:flex;align-items:center;gap:9px;min-width:0}
+.thrallRuneSigil{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:9px;flex:none;font-size:16px;font-weight:800;color:var(--thrall-q,#d4e0e8);background:var(--thrall-qbg,rgba(255,255,255,.06));border:1px solid var(--thrall-qline,#3a4b58)}
+.thrallRuneTitleWrap{min-width:0;flex:1 1 auto}
+.thrallRuneName{font-size:15px;line-height:1.3;margin:0!important;color:#fff1da;font-weight:750;letter-spacing:.2px;overflow-wrap:anywhere}
+.thrallRuneMeta{display:flex;align-items:center;flex-wrap:wrap;gap:4px 5px;margin-top:4px}
+.thrallRuneEffect{font-size:12.5px;line-height:1.68;color:#cbd8e2;min-height:40px;margin:0!important;overflow-wrap:anywhere}
+.thrallRuneOwner{display:flex;align-items:center;gap:6px;font-size:11.5px;line-height:1.5;color:#95a8b7;background:rgba(8,14,19,.55);border:1px solid #243541;border-radius:7px;padding:5px 8px;min-height:30px}
+.thrallRuneOwner b{color:#ffe0a8;font-weight:600;overflow-wrap:anywhere}
+.thrallRuneOwnerOn{color:#dcc7a0;border-color:#4c3d29;background:rgba(58,43,24,.34)}
+.thrallOwnerDot{width:6px;height:6px;border-radius:50%;background:#6f8290;flex:none}
+.thrallRuneOwnerOn .thrallOwnerDot{background:#ffc363;box-shadow:0 0 7px rgba(255,195,99,.8)}
+.thrallRuneControls{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:7px;margin-top:auto;padding-top:2px;border-top:1px dashed #263744}
+.thrallRuneGradePick{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:#9fb2c0;font-weight:600}
+.thrallRuneActions{display:flex;align-items:center;flex-wrap:wrap;gap:5px;margin-left:auto}
+
+/* New-rune modal / wizard */
+.thrallModalOverlay{position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;padding:22px 16px;background:rgba(4,8,11,.78);overflow:auto}
+.thrallNewRunePanel{width:min(780px,100%);max-height:calc(100vh - 44px);overflow:auto;background:linear-gradient(180deg,#17242e,#0f1820 80%);border:1px solid #705a36;border-radius:14px;padding:18px 20px 16px;box-shadow:0 28px 90px rgba(0,0,0,.68),inset 0 1px 0 rgba(255,220,160,.14);color:var(--thrall-text)}
+.thrallNewRuneHead{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.thrallNewRuneHead h3{font-size:20px;line-height:1.3;margin:4px 0 0!important;color:#fff0d8}
+.thrallNewRuneLead{font-size:13px;line-height:1.7;color:#d6e0e7;margin:11px 0 5px!important}
+.thrallNewRuneLead b{color:var(--thrall-gold);font-weight:750;font-size:14px}
+.thrallNewRuneLimit{font-size:11.5px;line-height:1.7;color:#cdb592;background:rgba(78,56,28,.32);border:1px solid #5c4729;border-left:3px solid #b98b45;border-radius:7px;padding:7px 10px;margin:6px 0 5px!important}
+.thrallNewRuneTarget{font-size:12px;line-height:1.6;color:#ffe0a8;background:rgba(120,86,37,.25);border:1px solid #6c5330;border-radius:8px;padding:7px 10px;margin:7px 0 2px!important}
+.thrallNewRuneTarget b{color:#fff1d6}
+.thrallNewRuneGrid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,.75fr);gap:11px;margin-top:10px;align-items:start}
+.thrallNewRunePreviewWrap{grid-column:1/-1;min-width:0}
+.thrallNewRunePreview{background:#0c151c;border:1px solid #2c4150;border-left:3px solid var(--thrall-gold);border-radius:10px;padding:11px 12px;min-height:102px}
+.thrallNewRunePreview .thrallPreviewHead{margin-bottom:1px}
+.thrallNewRunePreviewName{display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:15px;font-weight:750;color:#fff1da;margin:7px 0 5px;letter-spacing:.2px}
+.thrallNewRunePreview .thrallRuneEffect{min-height:0;color:#d3dee6}
+.thrallNewRunePreviewEmpty{color:#9fb2c0;font-size:12px;display:flex;align-items:center}
+.thrallLegendLock{font-size:11.5px;line-height:1.6;color:#ffcf8b;margin-top:7px}
+
+/* Responsive */
+@media(max-width:960px){
+  .thrallTeamGrid{grid-template-columns:minmax(0,1fr)}
+  .thrallRoster{position:static;display:grid;grid-template-columns:repeat(auto-fit,minmax(218px,1fr));gap:9px}
+  .thrallRosterHead{grid-column:1/-1;margin-bottom:0}
+  .thrallRosterEmpty{grid-column:1/-1}
+  .thrallRosterCard{margin:0;height:100%}
+}
+@media(max-width:720px){
+  .thrallHero{padding:14px 14px 12px!important}
+  .thrallHeroTop{flex-direction:column;gap:10px}
+  .thrallHeroCopy,.thrallRuneHeroTop>div:first-child{flex:0 0 auto}
+  .thrallHeroActions{justify-content:flex-start;width:100%;padding-top:0}
+  .thrallStats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .thrallAddBar .thrallFieldKind{flex-basis:100%;min-width:0}
+  .thrallRuneHeroTop{flex-direction:column}
+  .thrallBtnCta{width:100%}
+  .thrallNewRuneGrid{grid-template-columns:minmax(0,1fr)}
+  .thrallDetailTitle{font-size:21px}
+  .thrallSection{padding:12px 12px}
+  .thrallRuneGrid{grid-template-columns:minmax(0,1fr)}
+  .thrallRoster{grid-template-columns:minmax(0,1fr)}
+  .thrallSearchWrap{flex-basis:100%}
+  .thrallRuneResult{margin-left:0;flex-basis:100%}
+  .thrallModalOverlay{padding:10px;align-items:flex-start}
+  .thrallNewRunePanel{max-height:calc(100vh - 20px);padding:14px 13px 13px;margin:auto 0}
+}
+@media(max-width:560px){
+  .thrallStats{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .thrallStat{padding:8px 9px 8px 10px}
+  .thrallStatValue{font-size:21px}
+  .thrallStatValueName{font-size:14.5px}
+  .thrallPreviewMetrics{grid-template-columns:minmax(0,1fr)}
+  .thrallMetric{flex-direction:row;align-items:baseline;flex-wrap:wrap;gap:3px 8px}
+  .thrallMetric b{font-size:21px}
+  .thrallMetric small{flex-basis:100%}
+  .thrallAddBar .thrallField{flex:1 1 130px;min-width:0}
+  .thrallAddBar .thrallBtn{flex:1 1 100%}
+  .thrallDetailActions{width:100%}
+  .thrallDetailActions .thrallBtn{flex:1 1 auto}
+  .thrallBossCadence,.thrallSkillCadence{margin-left:0}
+  .thrallSocketGrid{grid-template-columns:minmax(0,1fr)}
+  .thrallSocketEffect{min-height:0}
+  .thrallSectionHint{text-align:left}
+  .thrallRuneControls{align-items:flex-start}
+  .thrallRuneActions{margin-left:0}
+  .thrallCoresInput{max-width:none}
+}
+.shopLastRunsGrid,.shopKitsGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px;margin-top:10px}
+.shopLastRunCard,.shopKitCard{min-width:0;padding:10px 12px;border:1px solid #2d4353;border-radius:8px;background:#0d1820}
+.shopLastRunCard .row,.shopKitCard .row{align-items:center;gap:8px}
+.shopLastRunGear,.shopKitSlots{display:grid;gap:4px;margin:7px 0}
+.shopKitSlot{display:flex;align-items:baseline;gap:7px;min-width:0;padding:3px 0;border-bottom:1px solid rgba(71,95,112,.22)}
+.shopKitSlot:last-child{border-bottom:0}
+.shopKitSlot b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+.shopKitSlot small{color:#9caeba;white-space:nowrap}
+.shopKitSlot.empty b{color:#798b96;font-weight:400}
+.shopKitCard .shopActions{margin-top:8px}
+.shopKitCard button,.shopLastRunCard button{width:100%}
+.shopLastRunGear .pill{min-width:32px;justify-content:center}
+</style>
+<div id=app><header><svg width="29" height="29" viewBox="0 0 32 32" fill="currentColor"><path d="M2 9h28l-2 4-8 3v6l6 3v2H6v-2l6-3v-6H8zM14 1l1.7 3.3L19 6l-3.3 1-1.7 2-1.4-2L9 6l3.6-1.7z"/></svg><strong>锻炉手册</strong><small>装备大师 1.1.2</small><span>离线资料库</span><button id=shopBtn disabled>高塔工坊</button><button id=patchBtn onclick="document.getElementById('patchNotes').hidden=false">1.1.2 新机制</button><button id=fav>☆ 收藏</button></header><div id=shopLockHint>高塔工坊尚未解锁：正在读取高塔存档…</div>
 <nav id=tabs></nav><div class=tools><input id=q type=search aria-label="搜索" placeholder="搜索名称、效果、纹章或英文 ID"><select id=filter aria-label="分类"></select><select hidden id=crest aria-label="纹章"></select><button id=reset>重置</button></div>
 <main><aside id=list></aside><article id=info></article></main><footer><span id=count></span><span id=keys>按 / 搜索　↑ ↓ 选择　← 返回</span></footer></div>
 
 <div id=shop hidden><div id=shopHead><strong>高塔工坊</strong><div id=shopTabs></div><span id=shopState></span><button id=shopBackup data-tip-title="备份存档" data-tip="立即生成一份当前存档的手动备份。备份不依赖写入权限，游戏运行时也可以备份；退出游戏后再备份一次更稳妥。">备份存档</button><button id=shopRefresh>刷新</button><button id=shopClose>关闭</button></div><div id=shopNotice></div><div id=shopBody></div></div>
-<div id=patchNotes hidden role=dialog aria-modal=true aria-label="1.2.0 新机制"><div class="patchCard"><header><h1>GEARSMITH 1.2.0 · 新机制与工坊编辑说明</h1><button onclick="document.getElementById('patchNotes').hidden=true">关闭</button></header>
-<p>这份说明对应 1.2.0（1.1.6 大更）。上方图鉴在原有五组（符文/传说装备/武器解锁/组合共鸣/纹章）基础上，新增了「神器」「尾翼」「魔仆」「刻纹盘」「套装」五个 1.2.0 内容页；高塔工坊的「刻纹盘」「魔仆」「养成」「角色外观」「王座」页以及装备工坊的新底材，用于覆盖新机制的正常可修改点。<b>写入存档前请完全退出游戏</b>，工坊每次写入都会自动备份；本工具不会自动操作游戏进程或删除爬塔检查点。</p>
+<div id=patchNotes hidden role=dialog aria-modal=true aria-label="1.1.2 新机制"><div class="patchCard"><header><h1>GEARSMITH 1.1.2 · 新机制与工坊编辑说明</h1><button onclick="document.getElementById('patchNotes').hidden=true">关闭</button></header>
+<p>这份说明对应 <b>1.1.2</b>。上方图鉴和工坊继续保留 1.2.0 的「神器」「尾翼」「魔仆」「刻纹盘」「套装」等页面；<b>1.2.1 新增</b>：四阶起 10% 鉴定概率的首领魔仆（巫妖王、灵火骨龙、熔岩领主、钟楼魔王）、4 枚新符文（拖步弹、抵近震退、退身冰圈、钉地连射 1265 枚）、可强化至 +20 的尾翼、刻纹盘无尽节点 40 级上限（20 级后半收益）、三套镶嵌台配装 <code>[spire] kits</code>、最近 5 局 <code>[history] builds</code>、塔内背包升级 <code>ws_spire_bag</code>、塔门钥石 <code>legacy.spire_card</code> 和进化装备的双特性 <code>evo.strong</code>。<b>写入存档前建议完全退出游戏</b>；游戏运行中也可生成“游戏内恢复备份”，工坊不会自动关闭游戏或删除爬塔检查点。</p>
 <h2>难度与图鉴</h2><ul><li>1.2.0 的难度是四档索引：<code>0 学徒 / 1 熟手 / 2 噩梦 / 3 地狱</code>；存在 <code>tier_pick</code> / <code>tier_open</code> 时游戏会忽略旧的 <code>difficulty</code> / <code>difficulty_open</code>。工坊会同步写旧镜像，并要求当前难度不高于已开放难度。</li><li>图鉴最高难度写 <code>codex.best_clear</code>（<code>-1</code> 表示未通关，0-3 对应四档），同时同步旧的 <code>best_tier</code>（-1/0/1/3/4）。</li><li>进行中的一局会把难度抄进 <code>spire_run.cfg</code>；改存档难度只影响下一局与界面。</li></ul>
-<h2>强化上限、开孔与破损</h2><ul><li>强化上限按品质：普通 +10、精良 +10、稀有 +15、史诗 +20、传说 +30；可载入的 19 把神器底材无上限（用 <code>999</code> 作为哨兵）；尾翼为 +0。</li><li>开孔上限：普通/套装装备 3 孔、神器 5 孔、尾翼 0 孔。存档里的 <code>holes</code> 是“已开孔位”，<code>broken</code> 是“破损孔位”，有效可开数为上限减破损；不要在存档写 <code>burst</code>（瞬态）。</li><li>强化不再赠送符文孔；<code>sockets</code> 长度必须等于已开孔数，未镶为 0。工坊新建装备按当前上限校验并写入 <code>holes</code>。</li></ul>
+<h2>强化上限、开孔与破损</h2><ul><li>强化上限按品质：普通 +10、精良 +10、稀有 +15、史诗 +20、传说 +30；可载入的 19 把神器底材无上限（用 <code>999</code> 作为哨兵）；1.2.1 起尾翼按史诗档可强化到 +20，但强化不产生随机词条。</li><li>开孔上限：普通/套装装备 3 孔、神器 5 孔、尾翼 0 孔。存档里的 <code>holes</code> 是“已开孔位”，<code>broken</code> 是“破损孔位”，有效可开数为上限减破损；不要在存档写 <code>burst</code>（瞬态）。</li><li>强化不再赠送符文孔；<code>sockets</code> 长度必须等于已开孔数，未镶为 0。工坊新建装备按当前上限校验并写入 <code>holes</code>。</li></ul>
 <h2>六派套装 · 模具 · 神器</h2><ul><li>六套：血月角斗士、晶窟夜翼、牛头人、火蜥蜴、影骑、血裔；每套 4 件（头/甲/靴/尾翼），2/3/4 件分三档。存档在 gear 顶层写 <code>set</code>（仅头甲靴尾翼），材料在 <code>spire.mats</code>（每次套装锻造耗 5 个）。</li><li>1.2.0 的“五档模具”是 <code>spire.casts</code>：<code>fine/rare/epic/dark</code> 固定品质保底，<code>relic:&lt;神器&gt;</code> 为神器模具，<code>bit:&lt;神器&gt;</code> 为神器模具残片（10 合 1）。旧的 <code>spire.molds</code> 是 1.1.6 的槽位模具，1.2.0 已停用，仅保留旧档与材料编辑。</li><li>神器没有独立的 <code>artifact</code> 字段：它就是 <code>base</code> 为 19 个隐藏武器之一的普通 gear，<code>slot=weapon</code>，强化上限无上限、5 孔。装备工坊的「显示神器底材」可新建/克隆。</li></ul>
-<h2>蚀刻板（刻纹盘）</h2><ul><li><code>[spire] talents</code> 只有 <code>owned / plan / plans / repeat</code>：<code>owned</code> 是永久解锁的“节点 → 已付碎片”，<code>plans</code> 是三个方案各自的点亮集合，<code>plan</code> 是当前方案 0-2，<code>repeat</code> 只记录 4 个无尽节点的等级 1-9999。</li><li>每方案必须从 <code>origin</code> 沿 <code>links</code> 连通；最多点亮 2 个誓约（key）。刻纹点上限 = <code>3 + min(best_floor,100)//2 + max(0,best_floor-100)//10</code>，当前最高层 2020 时为 245。</li><li>「刻纹盘」页点击「点亮」会像游戏内一样补齐最短连通路径；「熄灭」连同断连节点一起移除，已付碎片不返还。写档时可勾选“按正常购买扣碎片”。</li></ul>
-<h2>灾厄魔仆（Banethralls）</h2><ul><li>魔仆 9 个字段：<code>uid / kind / grade / atk / speed / growth / temper / level / sockets</code>；<code>grade</code> 0-4 对应一至五阶，<code>level</code> 0-20；强化只加等级，不自动改 atk/speed/growth。</li><li>符文 3 个字段：<code>uid / id / grade</code>（0-2）。<code>twin / giant / possess / feast</code> 仅传说（grade=2）；同一魔仆内不能镶两枚同 id 符文，同一符文 uid 全局只能装一次。</li><li><code>thrall_uid</code> 是魔仆与魔仆符文的共享分配器；<code>thrall_active</code> 必须指向一只存在的魔仆；<code>thrall_gift</code> 是“50 层保底魔核是否已领”的布尔。工坊直接写最终状态，绕过鉴定/强化/镶嵌概率。</li></ul>
-<h2>工坊起始 · 学派池 · Legacy 升级 · 材料</h2><ul><li>起始选择：<code>'' / gold / socket / rune:&lt;符文 key&gt;</code>，需先在 Legacy 解锁对应 <code>start_gold/start_socket/start_rune</code>；符文文件夹最多 12 夹、每夹 120 枚且不重复，<code>folder_on</code> 只是当前显示页。</li><li>学派池：<code>schools.pinned / banned</code> 的元素是 47 个纹章 id（不是中文名）；置顶槽位 0-2、禁用槽位 0-3，两者互斥。越界项会被游戏移到 parked 列表。</li><li>Legacy 升级：<code>legacy.ranks</code> 上限随键不同（通用、工坊、起始、武器线），新增大背包 <code>bag</code> 无硬上限；工坊会按已知上限校验。</li><li>材料：石头 <code>blaze/fang/scale_0..2</code>；旧模具 <code>slot:tier</code>（tier≥2）；套装材料 <code>spire.mats</code>；宝物 <code>spire.treasures</code>（6 种）；模具/残片 <code>spire.casts</code>；自动分解、携带栏位与已携带装备也都在「养成」页。</li></ul>
+<h2>蚀刻板（刻纹盘）</h2><ul><li><code>[spire] talents</code> 只有 <code>owned / plan / plans / repeat</code>：<code>owned</code> 是永久解锁的“节点 → 已付碎片”，<code>plans</code> 是三个方案各自的点亮集合，<code>plan</code> 是当前方案 0-2，<code>repeat</code> 只记录 4 个无尽节点的等级 1-40（1.2.1：1–20 级满收益，21–40 级每级半收益）。</li><li>每方案必须从 <code>origin</code> 沿 <code>links</code> 连通；最多点亮 2 个誓约（key）。刻纹点上限 = <code>3 + min(best_floor,100)//2 + max(0,best_floor-100)//10</code>，当前最高层 2020 时为 245。</li><li>「刻纹盘」页点击「点亮」会像游戏内一样补齐最短连通路径；「熄灭」连同断连节点一起移除，已付碎片不返还。写档时可勾选“按正常购买扣碎片”。</li></ul>
+<h2>灾厄魔仆（Banethralls）</h2><ul><li>魔仆 9 个字段：<code>uid / kind / grade / atk / speed / growth / temper / level / sockets</code>；<code>grade</code> 0-4 对应一至五阶，<code>level</code> 0-20；强化只加等级，不自动改 atk/speed/growth。</li><li><b>1.2.1 首领魔仆</b>：巫妖王、灵火骨龙、熔岩领主、钟楼魔王。四阶（<code>grade≥3</code>）鉴定时先以 10% 概率落入首领池；首领从四阶起每 10 秒自动施放天生绝招，不占符文孔。低阶首领不是正常产物，工坊校验会拒绝。</li><li>符文 3 个字段：<code>uid / id / grade</code>（0-2）。<code>twin / giant / possess / feast</code> 仅传说（grade=2）；同一魔仆内不能镶两枚同 id 符文，同一符文 uid 全局只能装一次。</li><li><code>thrall_uid</code> 是魔仆与魔仆符文的共享分配器；<code>thrall_active</code> 必须指向一只存在的魔仆；<code>thrall_gift</code> 是“50 层保底魔核是否已领”的布尔。工坊直接写最终状态，绕过鉴定/强化/镶嵌概率。</li></ul>
+<h2>工坊起始 · 学派池 · Legacy 升级 · 材料</h2><ul><li>起始选择：<code>'' / gold / socket / rune:&lt;符文 key&gt;</code>，需先在 Legacy 解锁对应 <code>start_gold/start_socket/start_rune</code>；符文文件夹最多 12 夹、每夹 120 枚且不重复，<code>folder_on</code> 只是当前显示页。</li><li>学派池：<code>schools.pinned / banned</code> 的元素是 47 个纹章 id（不是中文名）；置顶槽位 0-2、禁用槽位 0-3，两者互斥。越界项会被游戏移到 parked 列表。</li><li>Legacy 升级：<code>legacy.ranks</code> 上限随键不同（通用、工坊、起始、武器线）。<code>bag</code> 是随身/场外背包（每级 +2 格）；1.2.1 的塔内战斗背包改用 <code>ws_spire_bag</code>（30 格起，每级 +4 格，用碎片继续升级）。工坊会按已知上限校验。</li><li>材料：石头 <code>blaze/fang/scale_0..2</code>；旧模具 <code>slot:tier</code>（tier≥2）；套装材料 <code>spire.mats</code>；宝物 <code>spire.treasures</code>（6 种）；模具/残片 <code>spire.casts</code>；自动分解、携带栏位与已携带装备也都在「养成」页。</li></ul>
 <h2>角色外观 · 灰烬王座 · 护符</h2><ul><li><b>角色外观</b>写 <code>[feats] looks</code>：当前角色、已解锁角色 <code>characters</code>、服装、武器皮肤、据点装饰、已拥有外观与 <code>show_gear</code>。13 个官方角色默认开放；<b>幽火亡魂</b>原版由高塔排行榜前 5 奖励解锁；<b>红衣铸匠</b>由 Steam 支持者 DLC 权益决定，存档编辑不能伪造；其余（齐天大马猴等）可按已解锁列表处理。</li><li><b>灰烬王座</b>：<code>open</code> 0-5、<code>on</code>、<code>step</code> 1-5、<code>best_stars</code>（-1 未通关）、<code>best_step</code>；<code>throne_top = max(open, 1 if hell_cleared else 0)</code>。开启出战时游戏会把难度设为地狱；本工具保存 <code>on=true</code> 时也同步把当前难度切到地狱（要求地狱已开放），并校验当前阶不超过已开放阶数。 <code>trophy</code> 保留原值、不编辑。</li><li><b>护符</b>：<code>charms.open</code> 12 个 id 可在「王座」页勾选记录；但 1.2.0 所有护符 unlock=0，当前不改变战斗效果。</li></ul>
-<h2>使用提醒</h2><ul><li>刻纹盘依赖当前 <code>best_floor</code> 的刻纹点与 gate；修改最高层后，请回到刻纹盘重新读取/点亮。存在未结束爬塔检查点时，游戏会锁定刻纹盘并使用对局快照，写入不会影响那一局。</li><li>已付碎片（<code>owned</code>）超过 <code>earned</code> 或方案超点数会被游戏标为异常，影响排行榜对局；工坊会提示但不会伪造 <code>earned</code>。</li><li>尾翼是独立部位，固定史诗 +0，不参与四槽配装与一键流派；部分尾翼套装在游戏内打造时漏写 <code>set</code>，可在「装备工坊 → 尾翼」手动补上。</li></ul>
+<h2>使用提醒</h2><ul><li>刻纹盘依赖当前 <code>best_floor</code> 的刻纹点与 gate；修改最高层后，请回到刻纹盘重新读取/点亮。存在未结束爬塔检查点时，游戏会锁定刻纹盘并使用对局快照，写入不会影响那一局。</li><li>已付碎片（<code>owned</code>）超过 <code>earned</code> 或方案超点数会被游戏标为异常，影响排行榜对局；工坊会提示但不会伪造 <code>earned</code>。</li><li>尾翼是独立部位，固定史诗品质；1.2.1 起可强化到 +20，强化不产生随机词条、不加孔，+3/+5/+7/+10 有额外效果。完美配装与一键流派会保留当前尾翼的强化；只有明确选择“新建尾翼”才生成 +0 尾翼。部分尾翼套装在游戏内打造时漏写 <code>set</code>，可在「装备工坊 → 尾翼」手动补上。</li></ul>
 <div class="patchWarn">本工具是离线存档编辑器，不替代游戏验证。首次使用新功能前建议先在副本上预演，并保留工坊自动备份。</div>
 </div></div>
 <div id="fgTip" hidden role="tooltip"></div>

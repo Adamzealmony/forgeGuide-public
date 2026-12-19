@@ -1,4 +1,4 @@
-/* 锻炉手册 · 1.2.0 全能「当前 BD」工作台
+/* 锻炉手册 · 1.2.x 全能「当前 BD」工作台
  *
  * Read the equipped loadout from shopSave, keep every change in a client-side
  * draft, and write only after the player sees an explicit preview.  The page
@@ -10,6 +10,10 @@ function shopBdSlotIds() {
   const out = shopSlotIds().slice();
   if (!out.includes('wings')) out.push('wings');
   return out;
+}
+
+function shopBdVersionLabel() {
+  return (shopCatalog && shopCatalog.version) || '1.2.1';
 }
 
 function shopBdRarityName(value) {
@@ -354,6 +358,7 @@ function shopBdComboSectionHtml(counts) {
     html += '<div class="lineText"><span class="pill">' + esc(combo.n) + '</span> ' +
       '<small>' + esc(combo.c || '') + '</small><div>' + esc(combo.d || '') + '</div></div>';
   }
+  html += '<div class="hint">已计入已穿尾翼自带的关联纹章（若有）。</div>';
   const character = shopBdCharacter();
   if (character && character.crest) {
     html += '<div class="hint">已计入角色「' + esc(character.n || character.id) + '」自带的 1 件' +
@@ -383,7 +388,7 @@ function shopBdCrestSectionHtml(counts) {
     .sort((a, b) => (counts[b.k] || 0) - (counts[a.k] || 0) || String(a.n).localeCompare(String(b.n), 'zh'));
   const rest = entries.filter(e => !(counts[e.k] || 0));
   let html = '<div class="bdSection"><h2>纹章（2 / 4 / 6 档）</h2>' +
-    '<div class="hint">件数来自已穿装备、已镶符文、纹章十与角色自带纹章；只列出数据中实际存在的档位与分支。分支部位显示全部分支，最终游戏内分支选择仍以游戏为准。</div>';
+    '<div class="hint">件数来自已穿装备（含尾翼的关联纹章）、已镶符文、纹章十与角色自带纹章；只列出数据中实际存在的档位与分支。分支部位显示全部分支，最终游戏内分支选择仍以游戏为准。</div>';
   if (!withAny.length) html += '<div class="hint">当前没有任何纹章。</div>';
   else html += '<div class="bdCrestGrid">' + withAny.map(e => shopBdCrestRowHtml(e, counts[e.k] || 0)).join('') + '</div>';
   if (rest.length) {
@@ -580,9 +585,9 @@ function shopRenderBd() {
     '<div class="bdStatRow"><span>当前已穿 <b>' + gears.length + '</b> 件</span>' +
     '<span>已激活共鸣 <b>' + shopBdStatusNumbers(draft).combos + '</b> / ' + (data[3] || []).length + '</span>' +
     '<span>角色 <b>' + esc((ch && (ch.n || ch.id)) || '未选择') + '</b></span></div>' +
-    '<details class="hint"><summary>1.2.0 装备等级 / 分类速查（可展开）</summary>' +
+    '<details class="hint"><summary>' + esc(shopBdVersionLabel()) + ' 装备等级 / 分类速查（可展开）</summary>' +
     '<p>高塔装备同时存在两套容易混淆的刻度：<b>品质 grade</b> 0–4「普通 / 精良 / 稀有 / 史诗 / 传说」（存档里 spire.gear 使用的就是它）与 <b>稀有度 rarity</b> 0–4「普通 / 精良 / 稀有 / 史诗 / 神话」（锻造 / 展示柜 / 进化装备使用，最高是神话「红装」）。锻造装备另有 <b>等级 level</b> 0–10 和 <b>evo</b> 进化字段。本页按实际字段展示 rarety/level/evo，编辑时原样保留这些字段；不会把它们当成 grade 的第 6 档。</p>' +
-    '<p>当前 1.2.0 数据中，神器（隐藏底材）仍是 20 个隐藏武器（19 个可载入神器 + 被 supporter 排除的 debug_wand），<b>全部是 weapon，没有任何头 / 甲 / 靴 / 尾翼神器</b>。头 / 甲 / 靴 的传说底材是传说装备，不是神器。</p></details>' +
+    '<p>当前 ' + esc(shopBdVersionLabel()) + ' 数据中，神器（隐藏底材）仍是 20 个隐藏武器（19 个可载入神器 + 被 supporter 排除的 debug_wand），<b>全部是 weapon，没有任何头 / 甲 / 靴 / 尾翼神器</b>。头 / 甲 / 靴 的传说底材是传说装备，不是神器。</p></details>' +
     '</div>';
   html += '<div class="bdGrid">' +
     shopBdSlotIds().map(slot => shopBdSlotCardHtml(slot, shopBdGearForLoadout(draft, slot), changed.includes(slot))).join('') +
@@ -594,6 +599,7 @@ function shopRenderBd() {
   html += shopBdSetSectionHtml(gears);
   html += shopBdRuneSectionHtml(gears);
   html += shopBdUnmetSectionHtml(gears, counts);
+  if (typeof shopBdKitsHtml === 'function') html += shopBdKitsHtml();
   if (typeof shopBdStatusExtraHtml === 'function') html += shopBdStatusExtraHtml(gears, counts);
   else html += shopBdOtherSectionHtml();
   body.innerHTML = html;
@@ -928,7 +934,7 @@ function shopBdRuneEffectOptions() {
 
 /* New runes created from the catalog inside the gear socket drawer can use the
  * same quality/extra-crest/effect fields as the rune workshop.  Normalise a
- * draft against the real 1.2.0 rule set before rendering or writing it. */
+ * draft against the loaded catalog's rule set before rendering or writing it. */
 function shopBdRuneCustom(d) {
   if (!d || d.mode !== 'createSocket' || !shopCatalog || !shopCatalog.runes) return null;
   const rawPick = String(d.pick || '');

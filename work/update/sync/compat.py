@@ -29,6 +29,14 @@ SAVE_SCHEMAS = {
         "legacy": {"save_version": 1, "lines_version": 3, "embers_version": 2},
         "spire": {"version": 1},
     },
+    # 1.2.1 only adds keys (spire.kits, history.builds, legacy.ranks
+    # ws_spire_bag, evo.strong) and changes rule values; the save schema
+    # counters stay identical to 1.2.0.  Verified only together with a
+    # complete 1.2.1 catalog (see _SPIRE_FIELDS / _catalog_problem).
+    "1.2.1": {
+        "legacy": {"save_version": 1, "lines_version": 3, "embers_version": 2},
+        "spire": {"version": 1},
+    },
 }
 
 _TOP_FIELDS = (
@@ -62,6 +70,12 @@ _SPIRE_FIELDS = (
     ("elementIds", list),
     ("nameMax", int),
     ("apexMinEnhance", int),
+    # GameState combat constants.  They are semantic rules, not extractable
+    # from every older script, so a catalog missing them must not be treated
+    # as complete for writing (the old Apex-threshold problem).
+    ("baseCritChance", (int, float)),
+    ("baseCritDamage", (int, float)),
+    ("maxDamageReduction", (int, float)),
     ("crest10MinEnhance", int),
     ("runeCrestMinGrade", int),
     ("anyCrestEffect", str),
@@ -103,7 +117,7 @@ def _value(sections, section, key):
 
 
 def _type_ok(value, expected):
-    if expected is int and isinstance(value, bool):
+    if isinstance(value, bool) and expected in (int, (int, float)):
         return False
     return isinstance(value, expected)
 

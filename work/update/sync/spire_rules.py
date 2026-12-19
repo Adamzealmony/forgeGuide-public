@@ -35,6 +35,11 @@ SEMANTIC_RULES["1.2.0"] = dict(SEMANTIC_RULES["1.1.4"])
 # 1.2.0's forge flow only offers apex / crest choices at +10.  Keep the old
 # +4 threshold for 1.1.x snapshots, but validate new 1.2.0 gear accordingly.
 SEMANTIC_RULES["1.2.0"]["apexMinEnhance"] = 10
+# 1.2.1 keeps the 1.2.0 Apex / crest thresholds and base combat constants.
+# Register it explicitly so a new version never falls back to the 1.1.x
+# defaults (which would silently accept Apex at +4 and drop the crit/damage
+# reduction rules from the generated catalog).
+SEMANTIC_RULES["1.2.1"] = dict(SEMANTIC_RULES["1.2.0"])
 LEGACY_SLOT_NAMES = {
     "weapon": "武器",
     "head": "头盔",
@@ -286,6 +291,22 @@ def extract_rules(
         found = value(spire_gear_q, name)
         if found is not None:
             results[field] = found
+
+    # 1.2.1 makes wings an enhanceable tower slot.  The thresholds and values
+    # live in Balance.SPIRE_WINGS (and the cap comes from the normal grade
+    # enhance cap, +20 for epic wings).  Keep a small normalized rule block so
+    # the editor can explain/validate the new mechanics without hard-coding
+    # them in JS.
+    wing_rules = value(balance_q, "SPIRE_WINGS", {})
+    if isinstance(wing_rules, dict) and wing_rules:
+        results["wingRules"] = {
+            "reachAt": int(wing_rules.get("reach_at", 3)),
+            "reach": float(wing_rules.get("reach", 1.2)),
+            "twiceAt": int(wing_rules.get("twice_at", 7)),
+            "echoAt": int(wing_rules.get("echo_at", 10)),
+            "echoDelay": float(wing_rules.get("echo_delay", 0.3)),
+            "echoPower": float(wing_rules.get("echo_power", 0.5)),
+        }
 
     results.update(semantic)
     return results

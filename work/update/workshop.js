@@ -198,6 +198,9 @@ function shopRuleNumber(name, fallback) {
   const n = Number(shopRule(name, fallback));
   return Number.isFinite(n) ? n : fallback;
 }
+function shopRuleVersion() {
+  return (shopCatalog && shopCatalog.version) || '1.2.1';
+}
 function shopRollMin() {
   const roll = shopRule('roll', [0.5, 1.2]);
   const n = Number(roll && roll[0]);
@@ -217,14 +220,53 @@ function shopIsWingsBase(base) {
   return !!(shopCatalog && shopCatalog.wings && shopCatalog.wings[base]);
 }
 function shopEnhanceCapFor(grade, base) {
-  if (shopIsWingsBase(base)) return 0;
   if (shopIsArtifactBase(base)) return shopRuleNumber('enhanceTop', 999);
   const caps = shopRule('enhanceCaps', null);
   if (Array.isArray(caps) && caps.length) {
     const index = Math.max(0, Math.min(Number(grade) || 0, caps.length - 1));
     return Number(caps[index]) || 0;
   }
-  return shopMaxEnhance();
+  // 1.2.1 wings use the normal quality cap instead of the artifact 999 cap:
+  // grade 3 (epic) is SPIRE_ENHANCE_CAPS[3] = 20.
+  return shopIsWingsBase(base) ? 20 : shopMaxEnhance();
+}
+function shopWingEnhanceRules() {
+  const spire = shopCatalog && shopCatalog.spire;
+  const rules = spire && spire.wingRules;
+  if (!rules || typeof rules !== 'object') return null;
+  return ['reachAt', 'reach', 'twiceAt', 'echoAt', 'echoDelay', 'echoPower']
+    .some(key => Number.isFinite(Number(rules[key]))) ? rules : null;
+}
+function shopRuleDecimal(value) {
+  const number = Number(value);
+  return Number.isFinite(number) ? String(Math.round(number * 100) / 100) : '';
+}
+function shopWingEnhanceRuleSummary() {
+  const rules = shopWingEnhanceRules();
+  if (!rules) return '';
+  const parts = [];
+  const reachAt = Number(rules.reachAt);
+  const reach = Number(rules.reach);
+  if (Number.isFinite(reachAt) && Number.isFinite(reach)) {
+    parts.push('+' + reachAt + ' 滑翔距离 +' + Math.round((reach - 1) * 100) + '%');
+  }
+  // The +5 effect-level-up threshold has no separate SPIRE_WINGS field; only
+  // show the full rule summary when the catalog actually provides wingRules.
+  parts.push('+5 尾翼效果升至 2 级');
+  const twiceAt = Number(rules.twiceAt);
+  if (Number.isFinite(twiceAt)) parts.push('+' + twiceAt + ' 额外闪避 +1 次，并可连续滑翔两次');
+  const echoAt = Number(rules.echoAt);
+  if (Number.isFinite(echoAt)) {
+    let text = '+' + echoAt + ' 落地效果';
+    const delay = Number(rules.echoDelay);
+    if (Number.isFinite(delay)) text += '延迟 ' + shopRuleDecimal(delay) + ' 秒';
+    text += '再触发一次';
+    const power = Number(rules.echoPower);
+    if (Number.isFinite(power)) text += '（' + Math.round(power * 100) + '% 威力）';
+    parts.push(text);
+    parts.push('+' + echoAt + ' 后每级尾翼效果再 +1 级');
+  }
+  return parts.join('；');
 }
 function shopGearMaxPlacesFor(base) {
   if (shopIsWingsBase(base)) return 0;
@@ -441,11 +483,23 @@ function shopRuneCrests(rune) {
 function shopGearSockets(gear) {
   return (gear.sockets || []).map(uid => uid ? shopRuneByUid(uid) : null);
 }
+function shopItemCrestIds(item) {
+  if (!item || !Array.isArray(item.crests)) return [];
+  const known = (shopCatalog && shopCatalog.crests) || {};
+  return item.crests.filter(id => id && known[id]);
+}
+function shopGearInnateCrests(gear) {
+  if (!gear) return [];
+  return shopItemCrestIds(shopItem(gear.base));
+}
 function shopGearCrestCounts(gearList) {
   const counts = {};
   const add = id => { if (id) counts[id] = (counts[id] || 0) + 1; };
-  for (const gear of gearList) {
+  for (const gear of gearList || []) {
     if (!gear) continue;
+    // 1.2.0 wings carry two fixed crests on their base (catalog.wings[].crests).
+    // Regular gear has no innate crests, so this only adds wing crests today.
+    for (const id of shopGearInnateCrests(gear)) add(id);
     if (gear.crest10) add(gear.crest10);
     for (const uid of gear.sockets || []) {
       const rune = shopRuneByUid(uid);
@@ -482,6 +536,18 @@ function shopLoadoutGearList() {
   }
   return out;
 }
+function shopLoadoutGearListAll() {
+  const list = shopLoadoutGearList();
+  const seen = {};
+  for (const gear of list) seen[gear.uid] = true;
+  const uid = shopSave && shopSave.ok && shopSave.spire && shopSave.spire.loadout
+    ? shopSave.spire.loadout.wings : 0;
+  if (uid && !seen[uid]) {
+    const wing = (shopSave.spire.gear || []).find(g => g && g.uid === uid);
+    if (wing) list.push(wing);
+  }
+  return list;
+}
 function shopCurrentGear(slot) {
   if (!shopSave || !shopSave.ok) return null;
   const uid = shopSave.spire.loadout && shopSave.spire.loadout[slot];
@@ -489,7 +555,7 @@ function shopCurrentGear(slot) {
   return shopSave.spire.gear.find(g => g.uid === uid) || null;
 }
 function shopCurrentCounts() {
-  return shopGearCrestCounts(shopLoadoutGearList());
+  return shopGearCrestCounts(shopLoadoutGearListAll());
 }
 function shopCountsText(counts) {
   return Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([id, n]) => shopCrestName(id).replace('纹章', '') + ' ×' + n).join(' · ');
@@ -519,7 +585,7 @@ function shopRestoreScroll(snapshot) {
 }
 function shopActiveCombosBox(counts) {
   const active = shopActiveCombos(counts);
-  return '<div class="shopCard"><div class="hint">当前纹章</div><div>' + (shopCountsText(counts) || '无') + '</div>' +
+  return '<div class="shopCard"><div class="hint">当前纹章（含尾翼关联纹章）</div><div>' + (shopCountsText(counts) || '无') + '</div>' +
     '<div class="hint" style="margin-top:8px">已激活共鸣 ' + active.length + ' / ' + data[3].length + '</div>' +
     (active.length ? active.map(o => '<div class="lineText"><span class="pill">' + esc(o.n) + '</span> ' + esc(o.d) + '</div>').join('') : '<div class="hint">无</div>') + '</div>';
 }
@@ -941,7 +1007,7 @@ function shopRenderSave() {
     '</div></div>' + shopActiveCombosBox(counts);
 
   html += '<div class="shopCard"><div class="hint">修改数值（高塔最高层、难度等会影响记录/成就/云同步，写入前会备份）</div>';
-  if (shopHasTierFields()) html += '<div class="hint">1.2.0 起难度读取新的 tier 索引：0 学徒、1 熟手、2 噩梦、3 地狱；旧 difficulty 字段会按游戏的 TO_FIVE 映射同步写入。</div>';
+  if (shopHasTierFields()) html += '<div class="hint">难度读取新的 tier 索引：0 学徒、1 熟手、2 噩梦、3 地狱；旧 difficulty 字段会按游戏的 TO_FIVE 映射同步写入。</div>';
   for (const [field, label] of shopFieldMeta()) {
     const value = shopGetField(field);
     html += '<div class="formRow"><label>' + esc(label) + '</label><input type="number" step="1" id="shopSet-' + field + '" value="' + shopAttr(value) + '"></div>';
@@ -1082,6 +1148,7 @@ function shopGearDetail(gear) {
     '<div class="hint">' + esc([shopSlotName(item ? item.slot : ''), shopBaseSpecialBadgeText(item), item ? item.kindName : '', shopGradeName(gear.grade), '强化 +' + gear.enhance].filter(Boolean).join(' · ')) + holeText + setText + (gear.crest10 ? ' · 纹章十 ' + esc(shopCrestName(gear.crest10)) : '') + (extraText ? ' · ' + esc(extraText) : '') + '</div>' +
     (shopBaseStatsText(item) ? '<div class="hint">基础属性：' + esc(shopBaseStatsText(item)) + '</div>' : '') +
     (item ? '<div class="hint">底材：' + esc(item.n) + '；' + esc(shopItemEffectSummary(item) || '特性：无') + '</div>' : '') +
+    (shopGearInnateCrests(gear).length ? '<div class="hint">关联纹章：' + esc(shopGearInnateCrests(gear).map(shopCrestName).join('、')) + '</div>' : '') +
     (look ? '<div class="hint">外观：' + esc(look.n) + '</div>' : '') +
     (gear.apex ? '<div class="hint">Apex：' + esc(shopApexText(gear.apex.id)) + '</div>' : '') +
     (gear.maker ? '<div class="hint">打造者：' + esc(gear.maker) + '</div>' : '') +
@@ -1169,7 +1236,7 @@ function shopBaseDrawerChoices() {
         : '保留当前尾翼（未装备）',
       category: 'wing', badges: ['当前'],
       crests: currentWing ? ((shopItem(currentWing.base) || {}).crests || []) : [],
-      detail: '不新建尾翼；选择目标套装时只原地改当前尾翼的 set。',
+      detail: '不新建尾翼；选择目标套装时只原地改当前尾翼的 set，保留其强化等级与已投入强化资源。',
       effect: '', current: !shopBuildWingBase, special: true,
     });
     const wingRows = [];
@@ -1294,7 +1361,7 @@ function shopBaseDrawerHtml() {
   let hint = '底材带「神器 / 传说 / 材质变体 / 下架」标记；可搜索名称、英文 key、特性或效果。材质变体 / 下架不是高塔自然底材，仅工具 / 存档编辑用。';
   if (d.mode === 'buildWing') {
     title = '选择尾翼底材 · 第 5 槽';
-    hint = '「保留当前尾翼」不新建；其他选项会生成一件新尾翼（史诗 +0 / 0 孔）。';
+    hint = '「保留当前尾翼」不新建、不改强化；其他选项会生成一件新尾翼（史诗 +0 / 0 孔）。';
   } else if (d.mode === 'createClone') {
     title = '从仓库选择已有装备克隆';
     hint = '按部位筛选或搜索名称、底材、套装、UID；选择后会克隆到装备工坊草稿。';
@@ -1612,6 +1679,11 @@ function shopCreateFromGear(gear) {
   const item = shopItem(gear.base) || {slot: 'weapon'};
   const isWings = item.slot === 'wings';
   const lines = isWings ? [] : shopDefaultLines(item.slot, null, gear.lines || []);
+  const wingGrade = 3;
+  const rawEnhance = Math.max(0, Math.round(shopNum(gear.enhance, 0)));
+  const enhance = isWings
+    ? Math.min(rawEnhance, shopEnhanceCapFor(wingGrade, gear.base))
+    : gear.enhance;
   const maxPlaces = shopGearMaxPlacesFor(gear.base);
   let broken = Number(gear.broken);
   if (!Number.isInteger(broken)) broken = 0;
@@ -1621,7 +1693,7 @@ function shopCreateFromGear(gear) {
   holes = Math.max(0, Math.min(maxPlaces - broken, holes));
   return {
     sourceUid: gear.uid, slot: item.slot, base: gear.base,
-    grade: isWings ? 3 : gear.grade, enhance: isWings ? 0 : gear.enhance,
+    grade: isWings ? wingGrade : gear.grade, enhance,
     look: isWings ? '' : (gear.look || ''), apex: isWings ? '' : (gear.apex ? gear.apex.id : ''),
     crest10: isWings ? '' : (gear.crest10 || ''), custom: gear.custom || '',
     lines,
@@ -1813,8 +1885,9 @@ function shopCreateCustomInput(e, node) {
   if (fgImeComposing(e)) return;
   shopCreateCustom(node.value);
 }
-function shopCountsForEnhance(enhance) {
+function shopCountsForEnhance(enhance, slot) {
   const spire = shopCatalog.spire;
+  if (slot === 'wings') return {lines: 0, sockets: 0};
   return {
     lines: spire.lineLevels.filter(x => x <= enhance).length,
     sockets: spire.socketLevels.filter(x => x <= enhance).length
@@ -1941,7 +2014,7 @@ function shopRenderCreate() {
   const editUid = shopCreateEditUid;
   const isWings = s.slot === 'wings';
   if (isWings) {
-    s.grade = 3; s.enhance = 0; s.apex = ''; s.crest10 = ''; s.look = '';
+    s.grade = 3; s.apex = ''; s.crest10 = ''; s.look = '';
     s.lines = []; s.holes = 0; s.broken = 0; s.sockets = [];
   }
   if (s.grade > shopMaxGrade()) s.grade = shopMaxGrade();
@@ -1956,7 +2029,8 @@ function shopRenderCreate() {
     const setInfo = shopCatalog.sets ? shopCatalog.sets[s.set] : null;
     if (!setInfo || ((setInfo.slots || []).length && !setInfo.slots.includes(s.slot))) s.set = '';
   }
-  const counts = shopCountsForEnhance(s.enhance);
+  const counts = shopCountsForEnhance(s.enhance, s.slot);
+  const wingRuleSummary = isWings ? shopWingEnhanceRuleSummary() : '';
   let bases;
   if (isWings) {
     bases = Object.keys(shopCatalog.wings || {}).sort((a, b) => String(shopCatalog.wings[a].n || a).localeCompare(String(shopCatalog.wings[b].n || b), 'zh'));
@@ -2024,8 +2098,8 @@ function shopRenderCreate() {
       (val ? '<button type="button" class="bdSmallBtn" onclick="shopCreateSocket(' + i + ',0)">不镶</button>' : '') +
       '</div></div>';
   }
-  const showApex = s.enhance >= shopApexMinEnhance();
-  const showCrest10 = s.enhance >= shopCrest10MinEnhance() && !!s.apex;
+  const showApex = s.enhance >= shopApexMinEnhance() && !isWings;
+  const showCrest10 = s.enhance >= shopCrest10MinEnhance() && !!s.apex && !isWings;
   const lineSection = counts.lines
     ? '<h2>词条</h2>' + lineRows +
       '<div class="hint">roll 范围 ' + esc(rollMin) + '-' + esc(rollMax) + '；数值会随品质成长。相同词条可重复；游戏里唯一的互斥词条是 sp_element（只能用于武器且最多一条），其他词条没有互斥。</div>' +
@@ -2064,6 +2138,7 @@ function shopRenderCreate() {
         '；类型：' + (baseItem.kindName || '—');
     })()) + '</div>' +
     (shopBaseStatsText(shopItem(s.base)) ? '<div class="hint">基础属性：' + esc(shopBaseStatsText(shopItem(s.base))) + '</div>' : '') +
+    (isWings && shopGearInnateCrests(s).length ? '<div class="hint">关联纹章：' + esc(shopGearInnateCrests(s).map(shopCrestName).join('、')) + '（计入纹章与共鸣）</div>' : '') +
     '<div class="formRow"><label>品质</label><select onchange="shopCreateChange(\'grade\',Number(this.value))">' + gradeChoices.map(g => '<option value="' + g.id + '"' + (s.grade === g.id ? ' selected' : '') + '>' + esc(g.n) + '</option>').join('') + '</select></div>' +
     '<div class="formRow"><label>强化 +</label><input type="number" min="0" max="' + maxEnhance + '" step="1" value="' + s.enhance + '" onchange="shopCreateChange(\'enhance\',this.value)"></div>' +
     '<div class="formRow"><label>已开孔位</label><select onchange="shopCreateChange(\'holes\',this.value)">' + holeOptions + '</select></div>' +
@@ -2072,8 +2147,10 @@ function shopRenderCreate() {
       esc(s.set ? shopBuildSetName(s.set) : '无') + '<span class="hint">' + esc(s.set || '未设置') + ' · 查看套装效果…</span></button></div></div>' : '') +
     '<div class="formRow"><label>外观</label><select onchange="shopCreateChange(\'look\',this.value)">' + lookOptions + '</select></div>' +
     (isWings
-      ? '<div class="hint">尾翼固定为史诗品质 +0，无词条、无符文孔、无强化、无 apex / 纹章十，也不能参与 4 槽配装；游戏读档只保留底材、uid、seed 与阵营套装。部分尾翼套装在游戏内打造时漏写 set，这里可以手动补上。</div>'
-      : '<div class="hint">当前品质强化上限 +' + maxEnhance + '（1.2.0 按品质为 +10/+10/+15/+20/+30，神器无上限）；+' + maxLines + ' 时 ' + maxLines + ' 条词条。符文孔上限 ' + maxPlaces + '（可开 ' + openPlaces + '，已开 ' + s.holes + '，破损 ' + s.broken + '）；强化不再赠送符文孔。+' + shopApexMinEnhance() + ' 起可选 apex；+' + shopCrest10MinEnhance() + ' 起可用纹章十（+10 以上继续强化保留）。当前需要 ' + counts.lines + ' 条词条。阵营套装适用于头盔/护甲/靴子（尾翼需尾翼底材）。</div>') +
+      ? '<div class="hint">尾翼为史诗品质，可强化 +0..+' + maxEnhance + '；强化不产生随机词条、不开放符文孔，也不能设 apex / 纹章十，且不参与 4 槽主配装。' +
+        (wingRuleSummary ? '强化收益：' + esc(wingRuleSummary) + '。' : '') +
+        '它的 2 个关联纹章会计入纹章与共鸣计数。游戏读档保留底材、uid、seed、强化等级与阵营套装；部分尾翼套装在游戏内打造时漏写 set，这里可以手动补上。</div>'
+      : '<div class="hint">当前品质强化上限 +' + maxEnhance + '（' + esc(shopRuleVersion()) + ' 按品质为 +10/+10/+15/+20/+30，神器无上限）；+' + maxLines + ' 时 ' + maxLines + ' 条词条。符文孔上限 ' + maxPlaces + '（可开 ' + openPlaces + '，已开 ' + s.holes + '，破损 ' + s.broken + '）；强化不再赠送符文孔。+' + shopApexMinEnhance() + ' 起可选 apex；+' + shopCrest10MinEnhance() + ' 起可用纹章十（+10 以上继续强化保留）。当前需要 ' + counts.lines + ' 条词条。阵营套装适用于头盔/护甲/靴子（尾翼需尾翼底材）。</div>') +
     lineSection + socketSection +
     '<h2>特殊</h2>' +
     (showApex ? '<div class="formRow" id="shopCreateApexRow"><label>Apex</label><select onchange="shopCreateChange(\'apex\',this.value)">' + apexOptions + '</select></div>' : '') +
@@ -2088,7 +2165,7 @@ function shopRenderCreate() {
 }
 function shopCreateSpec() {
   const s = shopCreate;
-  const counts = shopCountsForEnhance(s.enhance);
+  const counts = shopCountsForEnhance(s.enhance, s.slot);
   const lines = s.lines.slice(0, counts.lines).map(l => {
     const out = {id: l.id, roll: l.roll !== undefined ? l.roll : shopRollMax()};
     if (l.id === 'sp_element') out.element = l.element || 1;
@@ -2133,7 +2210,7 @@ function shopCreatePreviewBuild() {
   delete item.runes;
   const base = shopItem(item.base);
   if (!base) { shopSetNotice('请选择底材。'); return; }
-  const counts = shopCountsForEnhance(item.enhance);
+  const counts = shopCountsForEnhance(item.enhance, base.slot);
   if (item.lines.some(l => !l.id)) { shopSetNotice('还有词条没有选择。'); return; }
   const weaponContext = shopCreateWeaponItem(shopCreate);
   const seenUnique = new Set();
@@ -2151,7 +2228,7 @@ function shopCreatePreviewBuild() {
     if (problem) { shopSetNotice(problem + '。'); return; }
   }
   if (item.apex && item.enhance < shopApexMinEnhance()) { shopSetNotice('apex 至少需要 +' + shopApexMinEnhance() + ' 强化。'); return; }
-  if (item.crest10 && !item.apex) { shopSetNotice('纹章十需要同时设置 apex（1.2.0 读档只保留带 apex 的纹章十）。'); return; }
+  if (item.crest10 && !item.apex) { shopSetNotice('纹章十需要同时设置 apex（' + shopRuleVersion() + ' 读档只保留带 apex 的纹章十）。'); return; }
   if (item.crest10 && item.enhance < shopCrest10MinEnhance()) { shopSetNotice('纹章十至少需要 +' + shopCrest10MinEnhance() + ' 强化。'); return; }
   const maxPlaces = shopGearMaxPlacesFor(item.base);
   if ((item.holes || 0) > Math.max(0, maxPlaces - (item.broken || 0))) { shopSetNotice('已开孔位与破损孔位不能超过可开孔上限 ' + maxPlaces + '。'); return; }
@@ -2582,7 +2659,7 @@ function shopStrongLines(gear) {
   }
   return lines.slice(0, maxLines);
 }
-/* ---------- one-click build 1.2.0 helpers ----------
+/* ---------- one-click build helpers ----------
  * Per-piece sockets: artifact weapons use artifactSocketMax (5), plain gear
  * plainSocketMax (3), wings 0 — the old flat shopSocketCountMax() (3)
  * truncated artifact weapons.  Wings stay out of the four `equip` gear
@@ -2634,10 +2711,7 @@ function shopBuildRuneSlotIndex(index) {
   return null;
 }
 function shopBuildCurrentGearAll() {
-  const list = shopLoadoutGearList();
-  const wing = shopBuildWingGear();
-  if (wing) list.push(wing);
-  return list;
+  return shopLoadoutGearListAll();
 }
 
 /* Read-only 2/3/4-piece faction set display.  Tier thresholds and effect
@@ -2784,13 +2858,15 @@ function shopBuildSetTargetSpec() {
 function shopBuildWingPlan() {
   /* Returns the planned wing plus any gear spec needed to install/edit it.
    * - no new base: keep the worn wing; if a target set is selected, the wing's
-   *   `set` is changed in place (same uid/base, no extra wing generated);
-   * - new base: append one new epic +0 / 0-socket wing with the target set. */
+   *   `set` is changed in place, preserving its uid/base and enhance/spent
+   *   (no extra wing generated);
+   * - new base: append one new epic +0 / 0-socket wing with the target set.
+   *   Only a newly created wing starts at +0 / spent 0. */
   const target = shopBuildSetTargetSpec();
   const base = shopBuildWingBase && (shopCatalog.wings || {})[shopBuildWingBase] ? shopBuildWingBase : '';
   if (base) {
     const newWing = {
-      base, grade: 3, enhance: 0, look: '', lines: [], sockets: [], holes: 0, broken: 0,
+      base, grade: 3, enhance: 0, spent: 0, look: '', lines: [], sockets: [], holes: 0, broken: 0,
       apex: '', crest10: '', set: target ? target.id : '', custom: ''
     };
     return {newWing, setWing: null, wing: newWing, wingUid: 0, wingNew: true};
@@ -2799,7 +2875,9 @@ function shopBuildWingPlan() {
   if (target && current) {
     if ((current.set || '') !== target.id) {
       const setWing = {
-        uid: current.uid, base: current.base, grade: current.grade, enhance: 0, look: '',
+        uid: current.uid, base: current.base, grade: current.grade,
+        enhance: Math.max(0, Math.round(shopNum(current.enhance, 0))),
+        spent: Math.max(0, Math.round(shopNum(current.spent, 0))), look: '',
         lines: [], sockets: [], holes: 0, broken: 0, apex: '', crest10: '',
         set: target.id, custom: current.custom || ''
       };
@@ -3032,6 +3110,11 @@ function shopBuildTargetBaseKeys(req) {
     }
   }
   const initialCounts = Object.assign({}, requiredCounts);
+  // The planned wing's two associated crests are fixed parts of the final
+  // build, so the base-rune recommender must see them as already present
+  // (otherwise it overfills wing crests and underestimates target progress).
+  const plannedWing = shopBuildWingPlan().wing;
+  for (const id of shopGearInnateCrests(plannedWing)) initialCounts[id] = (initialCounts[id] || 0) + 1;
   const overrides = {};
   let overrideCount = 0;
   for (const row of layout.rows) {
@@ -3113,8 +3196,10 @@ function shopBuildTargetPlan() {
   const runeCount = layout.runeCount;
   const baseKeys = shopBuildTargetBaseKeys(req);
   if (baseKeys.length < runeCount) { shopSetNotice('当前配装符文不足 ' + runeCount + ' 个孔位，无法生成完整配装。'); return null; }
+  const wingPlan = shopBuildWingPlan();
   const baseCounts = {};
   for (const key of baseKeys) for (const id of shopBaseRuneCrests(key)) baseCounts[id] = (baseCounts[id] || 0) + 1;
+  for (const id of shopGearInnateCrests(wingPlan.wing)) baseCounts[id] = (baseCounts[id] || 0) + 1;
   const capacity = gearCount + runeCount;
   let deficit = 0;
   for (const [id, n] of Object.entries(req)) deficit += Math.max(0, n - (baseCounts[id] || 0));
@@ -3162,7 +3247,6 @@ function shopBuildTargetPlan() {
     });
   });
   const setTarget = shopBuildSetTargetSpec();
-  const wingPlan = shopBuildWingPlan();
   let setInfo = null;
   if (setTarget) {
     const eligible = [];
@@ -3216,6 +3300,9 @@ function shopBuildModeSpec() {
 function shopBuildCounts(plan) {
   const counts = {};
   const add = id => { if (id) counts[id] = (counts[id] || 0) + 1; };
+  // Both preserved and newly created wings contribute their base's two fixed
+  // crests to the final build counts.
+  for (const id of shopGearInnateCrests(plan.wing)) add(id);
   for (const id of plan.crest10) add(id);
   for (const rune of plan.runes) for (const id of shopRuneCrests(rune)) add(id);
   return counts;
@@ -3257,7 +3344,7 @@ function shopBuildPlanText(plan) {
       for (const slot of mustSlots) out.push('- ' + shopSlotName(slot) + '：' + mustRunes[slot].map(shopBuildRuneKeyName).join('、'));
     }
   } else {
-    out.push('保留当前配装的底材、外观、apex 与 ' + runeCount + ' 枚符文（克隆）；尾翼保留当前。');
+    out.push('保留当前配装的底材、外观、apex 与 ' + runeCount + ' 枚符文（克隆）；尾翼保留当前及其强化等级（其关联纹章计入结果）。');
   }
   out.push('');
   out.push('装备（' + gearCount + ' 件，共 ' + runeCount + ' 个符文孔）：');
@@ -3269,12 +3356,20 @@ function shopBuildPlanText(plan) {
   });
   const wingMode = plan.wingNew ? '新建' : (plan.setInfo && plan.setInfo.wingChanged ? '套装调整' : '保留当前');
   out.push('尾翼（第 5 槽，' + wingMode + '）：' + shopBuildWingLabel(plan.wing, plan.wingUid));
+  const plannedWingCrests = shopGearInnateCrests(plan.wing).map(shopCrestName);
+  if (plannedWingCrests.length) out.push('  关联纹章：' + plannedWingCrests.join('、'));
+  const wingRuleText = shopWingEnhanceRuleSummary();
+  if (plan.wing) {
+    out.push('  尾翼强化：+' + (Number(plan.wing.enhance) || 0) +
+      (plan.wingNew ? '（新建尾翼从 +0 开始）' : '（沿用当前强化等级）') +
+      (wingRuleText ? '；' + wingRuleText : ''));
+  }
   if (plan.setInfo) {
     out.push('目标套装：' + plan.setInfo.name + ' ' + plan.setInfo.tier + ' 件（尾翼 ' + plan.setInfo.wingCount +
       ' 件 + ' + (plan.setInfo.mainSlots.map(shopSlotName).join('、') || '无') + '）');
   }
   out.push('说明：一键流派生成武器/头盔/护甲/靴子 4 件' + (plan.wingNew ? ' + 1 件新尾翼' : '') +
-    '；equip=true 更新实际携带的部位' + (plan.wingNew ? '（含新尾翼）' : '（未新建尾翼时保留当前尾翼）') + '。');
+    '；equip=true 更新实际携带的部位' + (plan.wingNew ? '（含新尾翼）' : '（未新建尾翼时保留当前尾翼及其强化等级）') + '。');
   out.push('');
   out.push('套装件数（2/3/4 件；只读，不计算 DPS；来自 gearExtras.sets）：');
   const setRows = shopBuildSetSummary(shopBuildPlanGearAll(plan)).filter(row => row.count > 0);
@@ -3304,7 +3399,7 @@ function shopBuildPlanText(plan) {
     for (const rune of plan.runes) out.push('- ' + shopRuneLabel(rune));
   }
   out.push('');
-  out.push('结果纹章：' + (shopCountsText(finalCounts) || '无'));
+  out.push('结果纹章（含尾翼关联纹章）：' + (shopCountsText(finalCounts) || '无'));
   out.push('结果共鸣（' + finalActive.length + '）：');
   if (finalActive.length) for (const combo of finalActive) out.push('- ' + combo.n + '（' + combo.c + '）：' + combo.d);
   else out.push('- 无');
@@ -3417,8 +3512,8 @@ function shopBuildComboWatchStop() {
   shopBuildComboWatchInput = null;
 }
 /* Shared filters for the one-click build rune pickers (must-rune picker and
- * the per-socket base-rune replacement picker).  All 1261 catalog runes
- * (including the 548 multiplier runes) come from catalog.runes; category,
+ * the per-socket base-rune replacement picker).  All catalog runes (1265 in
+ * 1.2.1, including the 548 multiplier runes) come from catalog.runes; category,
  * crest, search and sort are real filters.  There is deliberately no fake
  * grade filter: base runes have no quality field and the generated runes
  * are always legend (runeCrestMinGrade / legendRuneGrade). */
@@ -3982,7 +4077,7 @@ function shopBuildSetTargetCardHtml() {
     : '保留当前尾翼（未装备）';
   let html = '<div class="shopCard" id="shopBuildSetTargetCard"><div class="hint">目标套装（可选，自动按件数分配 set）' +
     ' <button type="button" class="tipInfo" aria-label="目标套装说明" data-tip-title="目标套装自动分配" data-tip="' +
-    shopAttr('选择套装与件数后，规划器会把当前尾翼也设为该套装（只改 set，不换底材），再从头/甲/靴里把需要的件数改成该套；未选中的部位保留原套装，若原本同套会清掉，避免超过目标件数。\n4 件必须有一件该套尾翼；没有尾翼时最高 3 件。\n如果下面「尾翼」选择新建，则生成一件该套装的史诗 +0 / 0 孔新尾翼并替换第 5 槽。\n不选套装时保持当前各件的 set 不变。') + '">?</button></div>' +
+    shopAttr('选择套装与件数后，规划器会把当前尾翼也设为该套装（保留强化等级与底材，只改 set），再从头/甲/靴里把需要的件数改成该套；未选中的部位保留原套装，若原本同套会清掉，避免超过目标件数。\n4 件必须有一件该套尾翼；没有尾翼时最高 3 件。\n如果下面「尾翼」选择新建，则生成一件该套装的史诗 +0 / 0 孔新尾翼并替换第 5 槽。\n不选套装时保持当前各件的 set 不变。') + '">?</button></div>' +
     '<div class="formRow"><label>目标套装</label><div class="shopBaseField"><button type="button" class="perfectRunePick" onclick="shopOptionDrawerOpen(\'buildSetTarget\')">' +
     esc(target ? target.name : '不指定（保留当前套装）') + '<span class="hint">' + esc(target ? shopBuildSetTarget : '保留当前 set') + ' · 查看套装效果…</span></button></div></div>' +
     '<div class="formRow"><label>目标件数</label><select onchange="shopBuildSetSetTier(this.value)"' + (target ? '' : ' disabled') + '>' +
@@ -3998,7 +4093,7 @@ function shopBuildSetTargetCardHtml() {
     if (target.tier > (hasWing ? 1 : 0) + maxMain) {
       html += '<div class="hint">⚠ 当前' + (hasWing ? '尾翼可计入 1 件' : '没有尾翼') + '，最高只能凑 ' + ((hasWing ? 1 : 0) + maxMain) + ' 件；可在上面「尾翼」选择新建该套尾翼，或把目标件数改低。</div>';
     } else {
-      html += '<div class="hint">将自动分配：尾翼 → ' + esc(target.name) + (hasWing ? '（' + (current.set === target.id ? '已是该套' : '只改 set') + '）' : '（未装备，不计）') +
+      html += '<div class="hint">将自动分配：尾翼 → ' + esc(target.name) + (hasWing ? '（' + (current.set === target.id ? '已是该套' : '保留强化，只改 set') + '）' : '（未装备，不计）') +
         '；头/甲/靴中 ' + Math.max(0, target.tier - (hasWing ? 1 : 0)) + ' 件 → ' + esc(target.name) + '。未选中的部位保留原套装。</div>';
     }
   } else {
@@ -4130,7 +4225,7 @@ function shopRenderBuild() {
         (badge ? ' · ' + esc(badge) : '') + ' #' + g.uid + ' · ' + esc(shopGradeName(g.grade)) + ' · +' + esc(g.enhance) + '</div>' + shopGearEffectLine(g);
     }).join('') : '<p class="hint">当前没有完整配装。</p>') +
     (wingGear
-      ? '<div class="lineText" data-tip-title="尾翼（第 5 槽）" data-tip="' + shopAttr('尾翼是独立部位：固定史诗 +0、0 个符文孔，不参与纹章分配与目标容量。\n默认保留当前尾翼；在下方「目标套装 / 尾翼」可以选择新建一件尾翼并替换第 5 槽，或让当前尾翼的套装随目标套装调整。') + '"><span class="pill">尾翼</span> ' + esc(shopGearTitle(wingGear)) + ' #' + wingGear.uid + ' · ' + esc(shopGradeName(wingGear.grade)) + ' · +' + esc(wingGear.enhance) + (wingGear.set && shopBuildSetDefs()[wingGear.set] ? ' · 套装 ' + esc(shopBuildSetName(wingGear.set)) : '') + ' <span class="hint">（第 5 槽 · 当前）</span></div>' + shopGearEffectLine(wingGear)
+      ? '<div class="lineText" data-tip-title="尾翼（第 5 槽）" data-tip="' + shopAttr('尾翼是独立部位：固定史诗品质、0 个符文孔，可强化 +0..+20（强化不产生随机词条），不能镶嵌符文，也不能设 Apex / 纹章十；它的 2 个关联纹章会计入当前与结果纹章 / 共鸣，只是不占用纹章十和额外纹章的可分配槽位。\n默认保留当前尾翼（含强化等级）；在下方「目标套装 / 尾翼」可以选择新建一件史诗 +0 尾翼并替换第 5 槽，或让当前尾翼的套装随目标套装调整（也会保留强化等级）。') + '"><span class="pill">尾翼</span> ' + esc(shopGearTitle(wingGear)) + ' #' + wingGear.uid + ' · ' + esc(shopGradeName(wingGear.grade)) + ' · +' + esc(wingGear.enhance) + (wingGear.set && shopBuildSetDefs()[wingGear.set] ? ' · 套装 ' + esc(shopBuildSetName(wingGear.set)) : '') + ' <span class="hint">（第 5 槽 · 当前）</span></div>' + shopGearEffectLine(wingGear)
       : (wingUid
         ? '<div class="lineText"><span class="pill">尾翼</span> <span class="hint">#' + wingUid + '（存档中找不到这件尾翼；写入保留原值）</span></div>'
         : '<div class="lineText"><span class="pill">尾翼</span> <span class="hint">未装备（第 5 槽；可在下方「尾翼」新建）</span></div>')) +
@@ -4141,10 +4236,10 @@ function shopRenderBuild() {
     '<option value="combo"' + (shopBuildMode === 'combo' ? ' selected' : '') + '>按目标筛选生成（多选共鸣/纹章目标，推荐符文）</option>' +
     '<option value="upgrade"' + (shopBuildMode === 'upgrade' ? ' selected' : '') + '>升级当前配装（保留当前符文与纹章）</option></select></div>';
   if (shopBuildMode === 'upgrade') {
-    html += '<div class="hint">沿用当前 ' + gearCount + ' 件主装备的底材、外观、apex 与当前 ' + runeCount + ' 枚符文（按实际孔位：神器武器 ' + shopRuleNumber('artifactSocketMax', 5) + ' 孔、普通装备 ' + shopRuleNumber('plainSocketMax', 3) + ' 孔），把品质拉到 ' + shopMaxGrade() + '、强化 +' + shopMaxEnhance() + '、词条 roll 拉到 ' + shopRollMax() + '，并设为当前装备。必须符文只对「按目标筛选生成」生效，本模式保留当前符文。尾翼（第 5 槽）保持当前不变并由 equip=true 保留。</div>' +
+    html += '<div class="hint">沿用当前 ' + gearCount + ' 件主装备的底材、外观、apex 与当前 ' + runeCount + ' 枚符文（按实际孔位：神器武器 ' + shopRuleNumber('artifactSocketMax', 5) + ' 孔、普通装备 ' + shopRuleNumber('plainSocketMax', 3) + ' 孔），把品质拉到 ' + shopMaxGrade() + '、强化 +' + shopMaxEnhance() + '、词条 roll 拉到 ' + shopRollMax() + '，并设为当前装备。必须符文只对「按目标筛选生成」生效，本模式保留当前符文。尾翼（第 5 槽）保持当前不变（含强化等级）并由 equip=true 保留；它的 2 个关联纹章会计入纹章与共鸣结果。</div>' +
       '<div class="shopActions"><button ' + (shopWriteBlocked() ? 'disabled' : '') + ' onclick="shopBuildPreviewBuild()">生成预览</button></div></div>';
   } else {
-    html += '<div class="hint">先选目标，再生成。可多选共鸣，也可直接设定任意纹章的 2/4/6 件羁绊；下方还能按装备锁定必须带的基础符文。基础符文（可选按目标推荐）、额外纹章和纹章十会一起补齐目标，装备词条沿用当前配装并拉满 roll。目标容量按实际孔位计算（神器武器 ' + shopRuleNumber('artifactSocketMax', 5) + ' 孔、普通装备 ' + shopRuleNumber('plainSocketMax', 3) + ' 孔），尾翼默认保留当前；可在下方「目标套装 / 尾翼」新建或调整。下方「马上要凑齐」会列出当前配装差 1-2 件的共鸣/羁绊，点击即可加入并生成预览。</div></div>';
+    html += '<div class="hint">先选目标，再生成。可多选共鸣，也可直接设定任意纹章的 2/4/6 件羁绊；下方还能按装备锁定必须带的基础符文。基础符文（可选按目标推荐）、额外纹章和纹章十会一起补齐目标，装备词条沿用当前配装并拉满 roll。目标容量按实际孔位计算（神器武器 ' + shopRuleNumber('artifactSocketMax', 5) + ' 孔、普通装备 ' + shopRuleNumber('plainSocketMax', 3) + ' 孔），尾翼默认保留当前，其自带的 2 个关联纹章会计入当前与结果计数；可在下方「目标套装 / 尾翼」新建或调整。下方「马上要凑齐」会列出当前配装差 1-2 件的共鸣/羁绊，点击即可加入并生成预览。</div></div>';
     const comboListHtml = shopBuildComboListHtml(activeIds);
     const selectedHtml = selectedCombos.length ? selectedCombos.map(o =>
       '<div class="lineText"><span class="pill">' + esc(o.n) + '</span> ' + esc(o.d) +
@@ -4187,12 +4282,12 @@ function shopRenderBuild() {
       '<div class="hint"><label><input type="checkbox" ' + (shopBuildRecommendBases ? 'checked' : '') + ' onchange="shopBuildToggleRecommendBases(this.checked)"> 按目标智能推荐基础符文（只影响未锁定的孔位；尽量不重复，可在预览中逐枚更换；满足目标后优先纳入倍率符文；关闭则沿用当前基础符文）</label>' +
       (manualBaseCount ? ' <span>已手动更换 ' + manualBaseCount + ' 枚基础符文</span> <button type="button" class="buildRuneChoiceBtn" data-tip-title="恢复自动基础符文" data-tip="' + shopAttr('清除所有手动更换的基础符文，恢复自动推荐或当前配装，并按当前目标重新规划。') + '" onclick="shopBuildClearBaseOverrides()">恢复自动</button>' : '') + '</div>' +
       '<div class="hint" style="margin-top:8px">目标纹章数/羁绊（2/4/6 件；所选共鸣会抬高对应要求，下拉可继续提高）</div>' + crestHtml +
-      '<div class="hint">当前目标：' + esc(targetText) + '；符文效果：' + esc(effectLabel) + '。基础符文提供本体纹章，' + gearCount + ' 个纹章十 + ' + runeCount + ' 个额外纹章补齐缺口。每个纹章最多按 6 件上限计算，规划会尽量避免溢出。 <button type="button" class="tipInfo" aria-label="纹章上限说明" data-tip-title="纹章上限保护" data-tip="' + shopAttr(crestCapTip) + '">?</button></div>' +
+      '<div class="hint">当前目标：' + esc(targetText) + '；符文效果：' + esc(effectLabel) + '。尾翼提供其关联纹章，基础符文提供本体纹章，' + gearCount + ' 个纹章十 + ' + runeCount + ' 个额外纹章补齐缺口。每个纹章最多按 6 件上限计算，规划会尽量避免溢出。 <button type="button" class="tipInfo" aria-label="纹章上限说明" data-tip-title="纹章上限保护" data-tip="' + shopAttr(crestCapTip) + '">?</button></div>' +
       '<div class="shopActions"><button ' + (shopWriteBlocked() ? 'disabled' : '') + ' onclick="shopBuildPreviewBuild()">按目标生成预览</button> <button data-tip-title="清空目标" data-tip="' + shopAttr('清空目标共鸣和纹章数目标，不影响已指定的必须符文') + '" onclick="shopBuildClearTargets()">清空目标</button></div>' +
       '</div>';
     html += shopBuildSetTargetCardHtml();
     const suggestions = shopBuildSuggestions(counts);
-    const suggestionsTip = '根据当前配装，列出差 1–2 件就能激活的共鸣或纹章数羁绊。\n点击右侧按钮会把对应目标加入并立即生成预览；悬停每一行可查看完整效果和当前缺口。';
+    const suggestionsTip = '根据当前配装（含尾翼关联纹章），列出差 1–2 件就能激活的共鸣或纹章数羁绊。\n点击右侧按钮会把对应目标加入并立即生成预览；悬停每一行可查看完整效果和当前缺口。';
     let suggestionsHtml = '<div class="shopCard" id="shopBuildSuggestions"><div class="hint">马上要凑齐（按当前配装；点击会加入目标并生成预览） <button type="button" class="tipInfo" aria-label="马上要凑齐说明" data-tip-title="马上要凑齐" data-tip="' + shopAttr(suggestionsTip) + '">?</button></div>';
     if (suggestions.combos.length) {
       suggestionsHtml += '<div class="hint">共鸣</div>' + suggestions.combos.map(s => {
@@ -4279,10 +4374,14 @@ function shopRenderBuild() {
       previewHtml += '<div class="hint">克隆当前符文（' + runeCount + ' 枚）</div>' + plan.runes.map(r => '<span class="pill">' + esc(shopRuneLabel(r)) + '</span>').join('');
     }
     const wingModeLabel = plan.wingNew ? '新建' : (plan.setInfo && plan.setInfo.wingChanged ? '套装调整' : '保留当前');
+    const wingCrestNames = shopGearInnateCrests(plan.wing).map(shopCrestName);
     previewHtml += '<div class="hint" style="margin-top:10px">尾翼（第 5 槽，' + wingModeLabel + '）</div>' +
       '<div class="lineText"><span class="pill">尾翼</span> ' + esc(shopBuildWingLabel(plan.wing, plan.wingUid)) + '</div>' +
+      (wingCrestNames.length ? '<div class="hint">关联纹章：' + esc(wingCrestNames.join('、')) + '（已计入结果纹章与共鸣）</div>' : '') +
       '<div class="hint">' + (plan.wingNew ? '将追加 1 件新尾翼并装入第 5 槽（旧尾翼保留）；' : '') +
-      '4 件主装备照常生成；写入使用 equip=true 更新实际携带部位。尾翼 0 孔、不能 Apex/纹章十，不计入纹章分配与目标容量。</div>' +
+      '4 件主装备照常生成；写入使用 equip=true 更新实际携带部位。' +
+      (plan.wingNew ? '新尾翼从史诗 +0 开始；' : '尾翼沿用当前强化等级（原地改套装时也不改 enhance / spent）；') +
+      '尾翼 0 孔、不能 Apex / 纹章十；它的关联纹章计入结果纹章与共鸣，但不占用纹章十和额外纹章的可分配槽位。</div>' +
       (plan.setInfo ? '<div class="hint">目标套装：' + esc(plan.setInfo.name) + ' ' + plan.setInfo.tier + ' 件（尾翼 ' + plan.setInfo.wingCount + ' 件 + ' +
         esc(plan.setInfo.mainSlots.map(shopSlotName).join('、') || '无') + '）</div>' : '') +
       '<div class="hint" style="margin-top:10px">目标方案套装（2/3/4 件；只读，不计算 DPS；来自 gearExtras.sets）</div>' +

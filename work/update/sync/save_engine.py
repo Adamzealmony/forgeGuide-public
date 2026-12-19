@@ -5,8 +5,8 @@ Reads the Godot ConfigFile save at legacy.cfg, exposes a JSON summary, and
 performs conservative edits to the [spire] gear/runes arrays (new items are
 appended; an explicit ``uid`` replaces that gear in place; ``loadout`` can
 switch or clear worn slots without touching gear items).
-The 1.1.4 schema is verified; newer versions with the same save schema can
-run in compatible mode through compat.py.
+The 1.1.4 / 1.2.0 / 1.2.1 schemas are verified; newer versions with the same
+save schema can run in compatible mode through compat.py.
 No third-party modules are used.
 """
 from __future__ import annotations
@@ -497,6 +497,11 @@ def summary_from_text(text, save_path, catalog=None, extra=None):
         "seen_legends": value(legacy_keys, "seen_legends", []),
         "hidden_found": value(legacy_keys, "hidden_found", []),
         "ranks": value(legacy_keys, "ranks", {}),
+        # 1.2.1 tower-gate key item (MetaProgress.spire_card).  Real 1.2.1
+        # saves always persist the bool; older saves do not have the key and
+        # read as false, exactly like MetaProgress.load's default.  Reading
+        # never fabricates the key into the file.
+        "spire_card": bool(value(legacy_keys, "spire_card", False)),
     }
     for field in ("showcase", "showcase_stored", "showcase_parked"):
         raw = value(legacy_keys, field, [])
@@ -544,6 +549,9 @@ def summary_from_text(text, save_path, catalog=None, extra=None):
         "thrall_uid": value(spire_keys, "thrall_uid", 1),
         "carry": value(spire_keys, "carry", []),
         "carry_slots": value(spire_keys, "carry_slots", 4),
+        # 1.2.1 loadout kits: three slot->uid maps (KIT_COUNT=3).  Older saves
+        # do not have the key; expose [] without inventing or writing data.
+        "kits": value(spire_keys, "kits", []),
         "auto_melt": value(spire_keys, "auto_melt", False),
         "auto_melt_runes": value(spire_keys, "auto_melt_runes", 0),
     }
@@ -594,7 +602,12 @@ def summary_from_text(text, save_path, catalog=None, extra=None):
         "used": _value_of(sections, "collection", "used", {}),
         "start": _value_of(sections, "collection", "start", {}),
     }
-    history = {"runs": _value_of(sections, "history", "runs", [])}
+    history = {
+        "runs": _value_of(sections, "history", "runs", []),
+        # 1.2.1 "recent runs": up to 5 end-of-run snapshots (read-only for
+        # now).  Older saves do not have the key; expose [] and never write.
+        "builds": _value_of(sections, "history", "builds", []),
+    }
     luck = {"counts": _value_of(sections, "luck", "counts", {})}
     forms = {"chosen": _value_of(sections, "forms", "chosen", {})}
     moves = {"version": _value_of(sections, "moves", "version", 0)}
@@ -720,7 +733,13 @@ def max_gear_enhance(catalog, grade, base):
     spire = catalog.get("spire") or {}
     caps = spire.get("enhanceCaps") or []
     if gear_is_wings(catalog, base):
-        return 0
+        # 1.2.1 makes wings enhanceable.  The game uses the normal quality
+        # enhance cap for them (grade 3 / epic -> SPIRE_ENHANCE_CAPS[3] = 20);
+        # wings never get random affixes and never use the artifact 999 cap.
+        if caps:
+            index = max(0, min(int(grade), len(caps) - 1))
+            return int(caps[index])
+        return int(spire.get("maxEnhance", 10))
     if gear_is_artifact(catalog, base):
         return int(spire.get("enhanceTop", 999))
     if caps:
@@ -965,6 +984,8 @@ def validate_gear_spec(spec, catalog, runes_by_uid, new_rune_count, old_value_na
     look = spec.get("look") or ""
     if is_wings and look:
         raise ValueError("%s 是尾翼，不能设置外观" % old_value_name)
+    if is_wings and (spec.get("apex") or spec.get("crest10")):
+        raise ValueError("%s 是尾翼，不能设置 apex 或 crest10（纹章十）" % old_value_name)
     if look:
         look_info = catalog["looks"].get(str(look))
         if not look_info:
@@ -975,8 +996,16 @@ def validate_gear_spec(spec, catalog, runes_by_uid, new_rune_count, old_value_na
     lines_in = spec.get("lines") or []
     if not isinstance(lines_in, list):
         raise ValueError("%s 的词条格式不正确" % old_value_name)
-    owed = line_count(catalog, enhance)
+    # 1.2.1: wings enhance without gaining random affixes (SpireGear.enhance
+    # returns early for wings).  They always carry exactly zero lines, at any
+    # enhance level; normal gear still owes line_count(enhance) entries.
+    owed = 0 if is_wings else line_count(catalog, enhance)
     if len(lines_in) != owed:
+        if is_wings:
+            raise ValueError(
+                "%s 是尾翼，强化不产生随机词条，收到 %d 条词条"
+                % (old_value_name, len(lines_in))
+            )
         raise ValueError("%s 需要 %d 条词条（+%d 强化），收到 %d" % (old_value_name, owed, enhance, len(lines_in)))
     lines = []
     seen = set()
@@ -1066,7 +1095,7 @@ def validate_gear_spec(spec, catalog, runes_by_uid, new_rune_count, old_value_na
         if allowed_slots and slot not in allowed_slots:
             raise ValueError("%s 的 %s 套装不能用于 %s" % (old_value_name, set_id, slot))
     if is_wings and (apex or crest10):
-        raise ValueError("%s 是尾翼，不能设置 apex 或纹章十" % old_value_name)
+        raise ValueError("%s 是尾翼，不能设置 apex 或 crest10（纹章十）" % old_value_name)
 
     sockets_in = spec.get("sockets") or []
     if not isinstance(sockets_in, list):
@@ -1141,11 +1170,24 @@ def validate_gear_spec(spec, catalog, runes_by_uid, new_rune_count, old_value_na
         except Exception:
             raise ValueError("%s 的原地编辑 uid 不是整数" % old_value_name)
 
+    spent = None
+    spent_raw = spec.get("spent")
+    if spent_raw is not None:
+        if isinstance(spent_raw, bool):
+            raise ValueError("%s 的 spent 不是整数" % old_value_name)
+        try:
+            spent = int(spent_raw)
+        except Exception:
+            raise ValueError("%s 的 spent 不是整数" % old_value_name)
+        if spent < 0:
+            raise ValueError("%s 的 spent 必须是非负整数" % old_value_name)
+
     return {
         "base": base,
         "slot": slot,
         "grade": grade,
         "enhance": enhance,
+        "spent": spent,
         "look": str(look) if look else "",
         "lines": lines,
         "apex": apex_obj,
@@ -1179,7 +1221,85 @@ def _talent_points_total(best_floor):
     return 3 + min(best, 100) // 2 + max(0, best - 100) // 10
 
 
-def _talent_endless_owned_total(rank, node):
+DEFAULT_TALENT_ENDLESS_MAX = 40
+DEFAULT_TALENT_ENDLESS_FULL = 20
+
+
+def _talent_constants(catalog):
+    doc = catalog.get("talents") if isinstance(catalog, dict) else {}
+    constants = (doc or {}).get("constants") if isinstance(doc, dict) else {}
+    return constants if isinstance(constants, dict) else {}
+
+
+def _positive_int(value, default):
+    return int(value) if _is_int(value) and value > 0 else int(default)
+
+
+def _talent_endless_max(catalog=None, node=None):
+    """1.2.1 ENDLESS_MAX (40, fallback for older catalogs); a node's own
+    ``maxLevel`` may only lower the cap, never raise it to the old 9999."""
+    limit = _positive_int(
+        _talent_constants(catalog).get("ENDLESS_MAX"), DEFAULT_TALENT_ENDLESS_MAX
+    )
+    if isinstance(node, dict):
+        node_max = node.get("maxLevel")
+        if _is_int(node_max) and node_max > 0:
+            limit = min(limit, int(node_max))
+    return limit
+
+
+def _talent_endless_full(catalog=None):
+    """1.2.1 ENDLESS_FULL (20): ranks 1-20 pay full value, 21-40 pay half."""
+    return _positive_int(
+        _talent_constants(catalog).get("ENDLESS_FULL"), DEFAULT_TALENT_ENDLESS_FULL
+    )
+
+
+def _talent_endless_times(level, catalog=None):
+    """1.2.1 ``SpireTalentData.endless_times``: effective value-levels.
+
+    ``min(l, ENDLESS_FULL) + max(0, l - ENDLESS_FULL) * 0.5`` with ``l``
+    clamped to ``0..ENDLESS_MAX``.  Ranks above 20 only pay half value, so
+    any read-only benefit preview must scale the per-rank gain by this.
+    """
+    try:
+        level = int(level)
+    except (TypeError, ValueError):
+        level = 0
+    capped = max(0, min(level, _talent_endless_max(catalog)))
+    full = _talent_endless_full(catalog)
+    return float(min(capped, full)) + float(max(0, capped - full)) * 0.5
+
+
+def _talent_endless_owned_total(rank, node, max_level=None):
+    """Cumulative shard cost for owning endless ranks 1..rank.
+
+    1.2.1 caps an endless node at ENDLESS_MAX (40).  ``rank`` is clamped to
+    that real cap (or an explicit ``max_level``) so cost extrapolation never
+    prices a level the game refuses to store.  The stored
+    ``endlessOwnedTotals`` table is used when it covers the rank; otherwise
+    the game's ``round(2000 * 1.15 ** (level - 1))`` price series is
+    continued with the same per-step rounding.
+    """
+    node = node if isinstance(node, dict) else {}
+    if isinstance(rank, bool):
+        return 0
+    try:
+        rank = int(rank)
+    except (TypeError, ValueError):
+        return 0
+    if rank < 1:
+        return 0
+    if max_level is None:
+        node_max = node.get("maxLevel")
+        if _is_int(node_max) and 1 <= node_max <= DEFAULT_TALENT_ENDLESS_MAX:
+            limit = int(node_max)
+        else:
+            # Old 1.2.0 snapshots stored maxLevel=9999; the 1.2.1 rule is 40.
+            limit = DEFAULT_TALENT_ENDLESS_MAX
+    else:
+        limit = _positive_int(max_level, DEFAULT_TALENT_ENDLESS_MAX)
+    rank = min(rank, limit)
     totals = node.get("endlessOwnedTotals") or []
     if 1 <= rank <= len(totals):
         return int(totals[rank - 1])
@@ -1222,8 +1342,9 @@ def _validate_talents(value, catalog, sections):
             raise ValueError("刻纹盘 repeat 只能包含已解锁的无尽节点: %s" % nid)
         if nodes[nid].get("kind") != "endless":
             raise ValueError("刻纹盘 repeat 只能包含无尽节点: %s" % nid)
-        if not _is_int(level) or level < 1 or level > 9999:
-            raise ValueError("刻纹盘无尽节点 %s 的等级必须在 1-9999" % nid)
+        max_level = _talent_endless_max(catalog, nodes[nid])
+        if not _is_int(level) or level < 1 or level > max_level:
+            raise ValueError("刻纹盘无尽节点 %s 的等级必须在 1-%d" % (nid, max_level))
         repeat[nid] = int(level)
     # ``owned`` values are the shard accounting used for refunds/anti-cheat.
     # The game does not re-derive them on load and older saves may have ring
@@ -1600,8 +1721,13 @@ def _validate_ranks(value, catalog, sections):
         "vigor": 10, "purse": 3, "craft": 5, "insight": 3, "satchel": 4, "gallery": 2,
         "ws_guard": 2, "ws_transfer": 2, "ws_salvage": 2, "ws_reroll": 4, "ws_shelf": 1,
         "ws_bell": 2, "ws_relic": 2, "ws_spire_gear": 999, "ws_spire_runes": 999,
+        # 1.2.1 in-tower battle bag (SPIRE_BAG_START 30 + rank * 4).  Bought
+        # with shards like ws_spire_gear/runes, so the same practical 999 cap.
+        "ws_spire_bag": 999,
         "start_gold": 1, "start_rune": 1, "start_socket": 1,
     }
+    # Keys a pre-1.2.1 save may not contain yet but the editor may add.
+    addable = {"bag", "ws_spire_bag"}
     def limit_for(key):
         if key in fixed_limits:
             return fixed_limits[key]
@@ -1613,7 +1739,7 @@ def _validate_ranks(value, catalog, sections):
             return 1
         return 999 if key in old else None
     for key, amount in value.items():
-        if key not in old and key != "bag":
+        if key not in old and key not in addable:
             raise ValueError("Legacy 升级键不存在: %s" % key)
         max_level = limit_for(key)
         if max_level is None:
@@ -1627,9 +1753,29 @@ def _validate_ranks(value, catalog, sections):
 def _validate_thrall_group(edits, catalog, sections):
     doc = catalog.get("thralls") or {}
     grades = {g.get("id"): g for g in (doc.get("grades") or [])}
-    kinds = {k.get("id"): k for k in (doc.get("kinds") or [])}
+    kinds = {
+        k.get("id"): k for k in (doc.get("kinds") or [])
+        if isinstance(k, dict) and k.get("id")
+    }
+    # 1.2.1 boss thralls (lich / bonedragon / lavalord / demonlord) live
+    # beside the normal kinds as BOSS_KINDS / BOSS_ORDER.  They are not a
+    # 27th rune and keep the same save entry shape; the only extra rule is
+    # that natural appraisal starts at rules.bossGrade (3), so a lower-grade
+    # boss is not something the game can ever generate.
+    boss_kinds = {}
+    for entry in (doc.get("bossKinds") or []):
+        if isinstance(entry, dict) and entry.get("id"):
+            boss_kinds[entry["id"]] = entry
+    for entry in (doc.get("bossOrder") or []):
+        kid = entry.get("id") if isinstance(entry, dict) else entry
+        if isinstance(kid, str) and kid and kid not in boss_kinds:
+            boss_kinds[kid] = {"id": kid, "boss": True}
+    kinds.update(boss_kinds)
     tempers = {t.get("id"): t for t in (doc.get("tempers") or [])}
     rules = doc.get("rules") or {}
+    boss_grade = rules.get("bossGrade", 3)
+    if not _is_int(boss_grade):
+        boss_grade = 3
     rune_ids = {r.get("id"): r for r in (doc.get("runes") or [])}
     if not grades or not kinds or not tempers or not rune_ids:
         raise ValueError("工坊目录缺少魔仆数据")
@@ -1682,6 +1828,12 @@ def _validate_thrall_group(edits, catalog, sections):
         grade = raw.get("grade")
         if not _is_int(grade) or grade < 0 or grade >= len(grades):
             raise ValueError("第 %d 只魔仆的阶数无效" % (index + 1))
+        if kind_id in boss_kinds and grade < boss_grade:
+            boss_name = boss_kinds[kind_id].get("name") or boss_kinds[kind_id].get("n") or kind_id
+            raise ValueError(
+                "第 %d 只魔仆是首领「%s」，只能自然生成于 %d 阶及以上，当前 %d 阶"
+                % (index + 1, boss_name, boss_grade, grade)
+            )
         g = grades[grade]
         temper = raw.get("temper")
         if temper not in tempers:
@@ -1827,6 +1979,10 @@ EDIT_FIELDS.update({
     "spire.carry": _validate_carry,
     "spire.carry_slots": _validate_carry_slots,
     "legacy.ranks": _validate_ranks,
+    # 1.2.1 tower-gate key: a plain bool, editable only when the save already
+    # carries the key (real 1.2.1 saves do; pre-1.2.1 saves keep it absent and
+    # the edit is rejected instead of inventing a new legacy key).
+    "legacy.spire_card": lambda value, catalog, sections: _validate_bool_field(value, "塔门钥石"),
     "charms.open": _validate_charms_open,
     "feats.looks": _validate_looks,
     "throne.open": lambda value, catalog, sections: _int_value(value, "灰烬王座已开放阶数", 0, 5),
@@ -2165,7 +2321,10 @@ def validate_and_prepare(spec, catalog, sections, text):
             "grade": item["grade"],
             "lines": item["lines"],
             "enhance": item["enhance"],
-            "spent": int(spec.get("spent", 0) or 0),
+            # Per-gear ``spent`` (sent by the wing plan) wins over the legacy
+            # top-level fallback.  When neither supplies it, the in-place /
+            # wing-clone preservation below keeps the existing value.
+            "spent": item["spent"] if item.get("spent") is not None else int(spec.get("spent", 0) or 0),
             "sockets": sockets,
             "seed": random.SystemRandom().randrange(1, 2**31 - 1),
             "maker": MAKER,
@@ -2177,12 +2336,39 @@ def validate_and_prepare(spec, catalog, sections, text):
         if item.get("broken"):
             gear["broken"] = item["broken"]
         source_gear = gear_by_uid.get(target_uid if target_uid is not None else item.get("sourceUid"))
+        fields = item.get("specFields") or set()
+        source_is_wings = (
+            isinstance(source_gear, dict)
+            and gear_is_wings(catalog, str(source_gear.get("base", "")))
+            and gear_is_wings(catalog, item["base"])
+        )
+        # 1.2.1: a wings edit/clone must not silently drop the existing +N.
+        # The current edit form and the one-click wing plan do not always
+        # resend enhance/spent; when the spec omits ``enhance`` keep the old
+        # value (still validated against the real 0..20 cap).  Explicit
+        # ``enhance`` values, including 0, always win.
+        if source_is_wings and "enhance" not in fields:
+            old_enhance = source_gear.get("enhance", 0)
+            if isinstance(old_enhance, bool):
+                old_enhance = None
+            else:
+                try:
+                    old_enhance = int(old_enhance)
+                except (TypeError, ValueError):
+                    old_enhance = None
+            wing_cap = max_gear_enhance(catalog, item["grade"], item["base"])
+            if old_enhance is None or old_enhance < 0 or old_enhance > wing_cap:
+                raise ValueError(
+                    "尾翼 #%s 的原有强化 %r 超出 0-%d；请显式指定 enhance 修正"
+                    % (source_gear.get("uid", "?"), source_gear.get("enhance"), wing_cap)
+                )
+            item["enhance"] = old_enhance
+            gear["enhance"] = old_enhance
         if target_uid is not None and isinstance(source_gear, dict):
             # Fields the current forms do not send (seed / maker / spent /
             # forging, or any form field removed on purpose) must survive an
             # in-place edit.  Explicit fields such as apex:"", set:"" still
             # clear the value.
-            fields = item.get("specFields") or set()
             if "look" not in fields:
                 item["look"] = source_gear.get("look", "") or ""
             if "apex" not in fields:
@@ -2206,6 +2392,23 @@ def validate_and_prepare(spec, catalog, sections, text):
                 gear["seed"] = source_gear.get("seed", gear["seed"])
             if "maker" not in fields:
                 gear["maker"] = source_gear.get("maker", MAKER)
+        if target_uid is None and source_is_wings:
+            # Cloning an existing wing (workshop "clone"/target plan): keep the
+            # fields the spec does not cover so the new piece is not reset to
+            # +0 / spent=0 / no set.
+            if "spent" not in fields:
+                gear["spent"] = int(source_gear.get("spent", 0) or 0)
+            if "set" not in fields and not item.get("set"):
+                old_set = str(source_gear.get("set", "") or "")
+                set_info = (catalog.get("sets") or {}).get(old_set)
+                if old_set and isinstance(set_info, dict):
+                    allowed_slots = set_info.get("slots") or []
+                    if not allowed_slots or "wings" in allowed_slots:
+                        item["set"] = old_set
+            if "forging" not in fields:
+                item["forging"] = int(source_gear.get("forging", 0) or 0)
+            if "custom" not in fields:
+                item["custom"] = str(source_gear.get("custom", "") or "")
         if source_gear is not None:
             source_lines = source_gear.get("lines") or []
             merged_lines = []
@@ -2530,15 +2733,69 @@ def restore_backup(save_path, name, catalog=None):
 # CLI
 
 
+def _configure_stdio():
+    """Force UTF-8 on the CLI streams on Windows.
+
+    ``python save_engine.py --read`` used to write ``json.dump(..., sys.stdout)``
+    with the ANSI codepage (cp936 here).  A real save whose maker mark is
+    ``✪`` (U+272A) then raised UnicodeEncodeError mid-JSON and exited 1 with
+    half a document.  Node callers read the pipe as UTF-8, so the CLI must
+    emit UTF-8 regardless of the Windows console codepage.
+    """
+    for name in ("stdout", "stderr", "stdin"):
+        stream = getattr(sys, name, None)
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is None:
+            continue
+        try:
+            reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
+
+
+def _read_stdin_text():
+    """Read all of stdin as UTF-8 even under the Windows ANSI codepage."""
+    buffer = getattr(sys.stdin, "buffer", None)
+    if buffer is not None:
+        raw = buffer.read()
+    else:
+        raw = sys.stdin.read()
+    if isinstance(raw, bytes):
+        try:
+            return raw.decode("utf-8")
+        except UnicodeDecodeError:
+            return raw.decode(getattr(sys.stdin, "encoding", None) or "utf-8", "replace")
+    return raw
+
+
+def _read_stdin_json():
+    text = _read_stdin_text().strip()
+    if not text:
+        return {}
+    return json.loads(text)
+
+
 def emit(payload, code=0):
-    json.dump(payload, sys.stdout, ensure_ascii=False, separators=(",", ":"))
-    sys.stdout.write("\n")
-    sys.stdout.flush()
+    """Write exactly one JSON line as UTF-8 bytes (never the ANSI codepage)."""
+    text = json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n"
+    data = text.encode("utf-8")
+    try:
+        sys.stdout.flush()
+    except Exception:
+        pass
+    buffer = getattr(sys.stdout, "buffer", None)
+    if buffer is not None:
+        buffer.write(data)
+        buffer.flush()
+    else:
+        sys.stdout.write(text)
+        sys.stdout.flush()
     raise SystemExit(code)
 
 
 def main(argv=None):
     global CATALOG_PATH
+    _configure_stdio()
     parser = argparse.ArgumentParser()
     parser.add_argument("--read", action="store_true")
     parser.add_argument("--apply", action="store_true")
@@ -2567,12 +2824,12 @@ def main(argv=None):
         if args.restore:
             emit(restore_backup(save_path, args.restore))
         if args.live_backup:
-            spec = json.loads(sys.stdin.read() or "{}")
+            spec = _read_stdin_json()
             if not isinstance(spec, dict):
                 raise ValueError("spec 必须是对象")
             emit(apply_live_backup(save_path, spec, load_catalog()))
         if args.apply:
-            spec = json.loads(sys.stdin.read() or "{}")
+            spec = _read_stdin_json()
             if not isinstance(spec, dict):
                 raise ValueError("spec 必须是对象")
             if args.dry_run:
