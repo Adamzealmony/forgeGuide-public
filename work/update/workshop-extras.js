@@ -23,7 +23,6 @@ let shopTalentBaseSha = '';
 let shopTalentBranch = '';
 let shopTalentSearch = '';
 let shopTalentPay = false;
-const SHOP_TALENT_MAX_UI_RANK = 100;
 
 function shopTalentDoc() {
   return shopCatalog && shopCatalog.talents ? shopCatalog.talents : null;
@@ -31,6 +30,19 @@ function shopTalentDoc() {
 function shopTalentNodes() {
   const doc = shopTalentDoc();
   return doc && Array.isArray(doc.nodes) ? doc.nodes : [];
+}
+function shopTalentMaxRank(node) {
+  const nodeMax = Number(node && node.maxLevel);
+  if (Number.isFinite(nodeMax) && nodeMax > 0) return nodeMax;
+  const catalogMax = Number(shopTalentConstants().ENDLESS_MAX);
+  if (Number.isFinite(catalogMax) && catalogMax > 0) return catalogMax;
+  return 40;
+}
+function shopTalentUnlockAllCost() {
+  return shopTalentNodes().reduce((sum, node) => {
+    if (!node || node.kind === 'origin') return sum;
+    return sum + (node.kind === 'endless' ? shopTalentEndlessTotal(1, node) : Number(node.price || 0));
+  }, 0);
 }
 function shopTalentConstants() {
   const doc = shopTalentDoc();
@@ -44,18 +56,37 @@ function shopTalentNodeMap() {
 function shopTalentBestFloor() {
   return Math.max(0, Number(shopSave && shopSave.spire && shopSave.spire.best_floor) || 0);
 }
+function shopTalentPlanCount() {
+  const count = Number(shopTalentConstants().PLANS);
+  return Number.isInteger(count) && count > 0 ? count : 3;
+}
+function shopTalentKeysLimit() {
+  const limit = Number(shopTalentConstants().KEYS_LIT);
+  return Number.isInteger(limit) && limit >= 0 ? limit : 2;
+}
 function shopTalentPointsTotal() {
   const best = shopTalentBestFloor();
-  return 3 + Math.floor(Math.min(best, 100) / 2) + Math.floor(Math.max(0, best - 100) / 10);
+  const constants = shopTalentConstants();
+  const cap = constants.POINT_CAP && typeof constants.POINT_CAP === 'object' ? constants.POINT_CAP : {};
+  const base = Number.isFinite(Number(constants.BASE_POINTS)) ? Number(constants.BASE_POINTS) : 3;
+  const first = Number(cap.first) > 0 ? Number(cap.first) : 100;
+  const firstDiv = Number(cap.firstDiv) > 0 ? Number(cap.firstDiv) : 2;
+  const laterDiv = Number(cap.laterDiv) > 0 ? Number(cap.laterDiv) : 10;
+  return base + Math.floor(Math.min(best, first) / firstDiv) + Math.floor(Math.max(0, best - first) / laterDiv);
 }
 function shopTalentCloneState(raw) {
   const src = raw || {};
-  return {
+  const planCount = shopTalentPlanCount();
+  const state = {
     owned: Object.assign({}, src.owned || {}),
-    plan: Math.max(0, Math.min(2, Number(src.plan) || 0)),
-    plans: [0, 1, 2].map(index => Array.isArray(src.plans && src.plans[index]) ? src.plans[index].slice() : []),
+    plan: Math.max(0, Math.min(planCount - 1, Number(src.plan) || 0)),
+    plans: Array.from({length: planCount}, (_, index) => Array.isArray(src.plans && src.plans[index]) ? src.plans[index].slice() : []),
     repeat: Object.assign({}, src.repeat || {}),
   };
+  // Newer saves (2026-12-21) carry a talent price-version marker.  Keep it
+  // opaque and round-trip it on every talent edit.  Missing on 1.2.1 saves.
+  if (src.price_v !== undefined) state.price_v = src.price_v;
+  return state;
 }
 function shopTalentEnsureDraft() {
   const doc = shopTalentDoc();
@@ -71,15 +102,16 @@ function shopTalentEnsureDraft() {
 function shopTalentPrice(node) {
   if (!node) return 0;
   if (node.kind === 'origin') return 0;
-  if (node.kind === 'endless') return Number(node.price || 2000);
+  if (node.kind === 'endless') return Number(node.price || shopTalentConstants().ENDLESS_PRICE || 2000);
   return Number(node.price || 0);
 }
 function shopTalentEndlessTotal(rank, node) {
   const totals = Array.isArray(node && node.endlessOwnedTotals) ? node.endlessOwnedTotals : [];
   if (rank >= 1 && rank <= totals.length) return Number(totals[rank - 1]);
-  const step = Number(shopTalentConstants().ENDLESS_STEP || 1.15);
+  const constants = shopTalentConstants();
+  const step = Number(constants.ENDLESS_STEP) > 0 ? Number(constants.ENDLESS_STEP) : 1.15;
   let total = 0;
-  let price = Number((node && node.price) || 2000);
+  let price = Number((node && node.price) || constants.ENDLESS_PRICE || 2000);
   for (let level = 1; level <= rank; level++) {
     total += Math.round(price);
     price *= step;
@@ -91,10 +123,16 @@ function shopTalentRank(state, id, node) {
 }
 function shopTalentPoints(node, rank) {
   if (!node) return 0;
-  if (node.kind === 'origin') return 0;
-  if (node.kind === 'key') return 3;
-  if (node.kind === 'endless') return Math.max(1, Math.ceil(Number(rank || 1) / 5));
-  return 1;
+  const constants = shopTalentConstants();
+  const rules = constants.POINT_RULES && typeof constants.POINT_RULES === 'object' ? constants.POINT_RULES : {};
+  if (node.kind === 'origin') return Number.isFinite(Number(rules.origin)) ? Number(rules.origin) : 0;
+  if (node.kind === 'key') return Number.isFinite(Number(rules.key)) ? Number(rules.key) : 3;
+  if (node.kind === 'endless') {
+    const min = Number.isFinite(Number(rules.endlessMin)) ? Number(rules.endlessMin) : 1;
+    const step = Number(rules.endlessStep) > 0 ? Number(rules.endlessStep) : (Number(constants.ENDLESS_POINTS_PER_RANK) > 0 ? Number(constants.ENDLESS_POINTS_PER_RANK) : 5);
+    return Math.max(min, Math.ceil(Number(rank || 1) / step));
+  }
+  return Number.isFinite(Number(rules.other)) ? Number(rules.other) : 1;
 }
 function shopTalentPlanStats(state, planIndex) {
   const map = shopTalentNodeMap();
@@ -167,7 +205,7 @@ function shopTalentPath(state, targetId) {
 function shopTalentChangePlan(index) {
   const draft = shopTalentEnsureDraft();
   if (!draft) return;
-  draft.plan = Math.max(0, Math.min(2, index));
+  draft.plan = Math.max(0, Math.min(shopTalentPlanCount() - 1, index));
   shopRender();
 }
 function shopTalentSearchInput(node) {
@@ -226,7 +264,7 @@ function shopTalentLight(id) {
     if (!plan.includes(step)) plan.push(step);
   }
   const stats = shopTalentPlanStats(next, next.plan);
-  if (stats.keys > 2) { shopTalentNoticeKeep('每个方案最多点亮 2 个誓约（标注「誓约」的节点）。'); return; }
+  if (stats.keys > shopTalentKeysLimit()) { shopTalentNoticeKeep('每个方案最多点亮 ' + shopTalentKeysLimit() + ' 个誓约（标注「誓约」的节点）。'); return; }
   if (stats.used > shopTalentPointsTotal()) {
     shopTalentNoticeKeep('点亮后需要 ' + stats.used + ' 点，超过当前上限 ' + shopTalentPointsTotal() + ' 点（最高层 ' + shopTalentBestFloor() + '）。');
     return;
@@ -242,8 +280,9 @@ function shopTalentLevel(id) {
   const node = map[id];
   if (!node || node.kind !== 'endless' || !(draft.plans[draft.plan] || []).includes(id)) return;
   const rank = shopTalentRank(draft, id, node);
-  if (rank >= SHOP_TALENT_MAX_UI_RANK) {
-    shopTalentNoticeKeep('界面最多调整到 ' + SHOP_TALENT_MAX_UI_RANK + ' 级；存档本身允许更高，可用脚本修改。');
+  const maxRank = shopTalentMaxRank(node);
+  if (rank >= maxRank) {
+    shopTalentNoticeKeep('界面最多调整到 ' + maxRank + ' 级（游戏上限）。');
     return;
   }
   const next = shopTalentCloneState(draft);
@@ -353,7 +392,7 @@ function shopTalentNodeListHtml(draft, map, litSet) {
     let button;
     if (lit) {
       button = node.kind === 'endless'
-        ? '<button type="button" class="buildRuneChoiceBtn" ' + (rank >= SHOP_TALENT_MAX_UI_RANK ? 'disabled' : '') + ' onclick="shopTalentLevel(\'' + shopAttr(node.id) + '\')">升 1 级</button>'
+        ? '<button type="button" class="buildRuneChoiceBtn" ' + (rank >= shopTalentMaxRank(node) ? 'disabled' : '') + ' onclick="shopTalentLevel(\'' + shopAttr(node.id) + '\')">升 1 级</button>'
         : '<button type="button" class="buildRuneChoiceBtn" onclick="shopTalentDrop(\'' + shopAttr(node.id) + '\')">熄灭</button>';
     } else {
       button = '<button type="button" class="buildRuneChoiceBtn" ' + (gateOk ? '' : 'disabled ') + 'onclick="shopTalentLight(\'' + shopAttr(node.id) + '\')">' + (owned ? '重新点亮' : '点亮') + '</button>';
@@ -369,7 +408,7 @@ function shopTalentNodeListHtml(draft, map, litSet) {
 function shopRenderTalents() {
   const body = el('shopBody');
   if (!shopCatalog || !shopSave || !shopSave.ok) { body.innerHTML = '<p class="empty">正在读取工坊数据…</p>'; return; }
-  if (!shopTalentDoc()) { body.innerHTML = '<div class="shopCard"><div class="hint">刻纹盘</div><p class="empty">当前工坊目录没有 ' + esc((shopCatalog && shopCatalog.version) || '1.2.1') + ' 刻纹盘节点数据。</p></div>'; return; }
+  if (!shopTalentDoc()) { body.innerHTML = '<div class="shopCard"><div class="hint">刻纹盘</div><p class="empty">当前工坊目录没有 ' + esc((shopCatalog && shopCatalog.version) || '1.2.2') + ' 刻纹盘节点数据。</p></div>'; return; }
   const draft = shopTalentEnsureDraft();
   if (!draft) { body.innerHTML = '<p class="empty">正在读取刻纹盘…</p>'; return; }
   const map = shopTalentNodeMap();
@@ -386,23 +425,23 @@ function shopRenderTalents() {
   for (const node of shopTalentNodes()) { if (node.branch && !seenBranches.has(node.branch)) { seenBranches.add(node.branch); branches.push({ id: node.branch, name: node.branch }); } }
   if (shopTalentBranch && !seenBranches.has(shopTalentBranch)) shopTalentBranch = '';
   const branchOptions = '<option value="">全部流派</option>' + branches.map(b => '<option value="' + shopAttr(b.id) + '"' + (shopTalentBranch === b.id ? ' selected' : '') + '>' + esc(b.name) + '</option>').join('');
-  const planButtons = [0, 1, 2].map(i => {
+  const planButtons = Array.from({length: shopTalentPlanCount()}, (_, i) => {
     const s = shopTalentPlanStats(draft, i);
     return '<button type="button" class="buildStrategy' + (draft.plan === i ? ' on' : '') + '" onclick="shopTalentChangePlan(' + i + ')">方案 ' + (i + 1) + ' · ' + s.used + '/' + total + ' 点</button>';
   }).join(' ');
   const writeDisabled = shopBusy || shopWriteBlocked();
-  let html = '<div class="shopCard"><div class="hint">刻纹盘 · 蚀刻板（' + esc((shopCatalog && shopCatalog.version) || '1.2.1') + '）</div>' +
+  let html = '<div class="shopCard"><div class="hint">刻纹盘 · 蚀刻板（' + esc((shopCatalog && shopCatalog.version) || '1.2.2') + '）</div>' +
     '<div class="hint">这里只改 <code>[spire] talents</code> 的 owned / plan / plans / repeat 四键；点数、誓约和属性由游戏读取后重新计算。草稿需要点击「写入刻纹盘」才会保存。刻纹盘在游戏内战斗中途会锁定，请先结束当前爬塔再写入。</div>' +
     '<div class="shopKv"><span>当前方案</span><b>方案 ' + (draft.plan + 1) + '</b>' +
     '<span>刻纹点</span><b>' + used + ' / ' + total + '</b>' +
-    '<span>誓约</span><b>' + keys + ' / 2</b>' +
+    '<span>誓约</span><b>' + keys + ' / ' + shopTalentKeysLimit() + '</b>' +
     '<span>已解锁节点</span><b>' + Object.keys(draft.owned).length + ' / ' + Math.max(0, shopTalentNodes().length - 1) + '</b>' +
     '<span>已付 / 累计获得碎片</span><b>' + paid + ' / ' + earned + '</b>' +
     '<span>高塔最高层</span><b>' + shopTalentBestFloor() + '</b></div>' +
     '<div class="buildStrategyRow">' + planButtons + '</div>' +
     '<div class="shopActions"><button type="button" ' + (writeDisabled ? 'disabled' : '') + ' data-tip-title="写入刻纹盘" data-tip="' + shopAttr('把当前草稿完整写入 [spire] talents；写入前自动备份，失败会回报错误并保留草稿。写入前请退出游戏。') + '" onclick="shopTalentSave()">写入刻纹盘</button> ' +
     '<button type="button" onclick="shopTalentDiscard()">放弃草稿 / 重新读取</button> ' +
-    '<button type="button" data-tip-title="解锁全部节点" data-tip="' + shopAttr('把 394 个可购买节点加入 owned（无尽节点记为 1 级），不修改三个方案，也不自动扣碎片。按正常价格合计 384,800 已付碎片。') + '" onclick="shopTalentUnlockAll()">解锁全部节点（不动方案）</button> ' +
+    '<button type="button" data-tip-title="解锁全部节点" data-tip="' + shopAttr('把 ' + Math.max(0, shopTalentNodes().length - 1) + ' 个可购买节点加入 owned（无尽节点记为 1 级），不修改三个方案，也不自动扣碎片。按正常价格合计 ' + shopTalentUnlockAllCost().toLocaleString('en-US') + ' 已付碎片。') + '" onclick="shopTalentUnlockAll()">解锁全部节点（不动方案）</button> ' +
     '<button type="button" onclick="shopTalentClearPlan()">清空当前方案</button></div>' +
     '<label class="hint"><input type="checkbox" ' + (shopTalentPay ? 'checked' : '') + ' onchange="shopTalentPayChange(this.checked)"> 写入时按正常购买扣除新增已解锁节点的碎片（不返还；不勾选则直接改档、不扣碎片）</label>' +
     (suspicious ? '<div class="buildCapWarn"><div class="hint">提示：当前草稿的已付碎片或点数超过上限，游戏会在下一次可计榜对局把它标记为异常（不影响普通爬塔，但可能影响排行榜）。</div></div>' : '') +
@@ -2121,7 +2160,7 @@ function shopRenderLooks() {
   const body = el('shopBody');
   if (!shopSave || !shopSave.ok) { body.innerHTML = '<p class="empty">正在读取工坊数据…</p>'; return; }
   const doc = shopLookDoc();
-  if (!doc) { body.innerHTML = '<div class="shopCard"><div class="hint">角色与外观</div><p class="empty">当前工坊目录没有 ' + esc((shopCatalog && shopCatalog.version) || '1.2.1') + ' 外观/角色数据。</p></div>'; return; }
+  if (!doc) { body.innerHTML = '<div class="shopCard"><div class="hint">角色与外观</div><p class="empty">当前工坊目录没有 ' + esc((shopCatalog && shopCatalog.version) || '1.2.2') + ' 外观/角色数据。</p></div>'; return; }
   const draft = shopLookEnsureDraft();
   if (!draft) { body.innerHTML = '<p class="empty">正在读取角色与外观…</p>'; return; }
   const rows = shopLookDocRows();
@@ -2299,7 +2338,7 @@ function shopRenderThrone() {
   const trophy = shopSave.throne && shopSave.throne.trophy;
   const trophyText = trophy && typeof trophy === 'object' && Object.keys(trophy).length ? JSON.stringify(trophy) : '（空）';
   let html = '<div class="shopCard"><div class="hint">灰烬王座 · Ashen Throne</div>' +
-    '<div class="hint">' + esc((shopCatalog && shopCatalog.version) || '1.2.1') + ' 正常流程：<code>throne_top = max(open, 1 if hell_cleared else 0)</code>，最多 5 阶；开启出战（<code>on=true</code>）时游戏会要求当前难度为地狱，并把当前阶限制在已开放范围内。这里保存 <code>on=true</code> 时会像游戏内一样同时把当前难度设为地狱（需要已开放地狱）。</div>' +
+    '<div class="hint">' + esc((shopCatalog && shopCatalog.version) || '1.2.2') + ' 正常流程：<code>throne_top = max(open, 1 if hell_cleared else 0)</code>，最多 5 阶；开启出战（<code>on=true</code>）时游戏会要求当前难度为地狱，并把当前阶限制在已开放范围内。这里保存 <code>on=true</code> 时会像游戏内一样同时把当前难度设为地狱（需要已开放地狱）。</div>' +
     '<div class="shopKv"><span>当前王座开放</span><b>' + top + ' / 5 阶</b><span>当前难度</span><b>' + (tier === 3 ? '地狱' : '非地狱（tier_pick=' + esc(tier) + '）') + '</b>' +
     '<span>出战</span><b>' + (draft.on ? '开启（第 ' + draft.step + ' 阶）' : '关闭') + '</b><span>最高通关</span><b>第 ' + draft.best_step + ' 阶 · ' + draft.best_stars + ' 星</b></div>' +
     '<div class="metaGrid">' +
@@ -2314,7 +2353,7 @@ function shopRenderThrone() {
     '</div>' +
     '<div class="hint">trophy（只读保留）：<code>' + esc(trophyText) + '</code></div>' +
     '<div class="shopActions"><button type="button" ' + (disabled ? 'disabled' : '') + ' onclick="shopThroneSave()">写入灰烬王座</button> <button type="button" onclick="shopThroneDiscard()">放弃草稿 / 重新读取</button></div></div>';
-  html += '<div class="shopCard"><div class="row"><strong>护符发现（[charms] open）</strong><span class="hint">仅用于记录/同步已发现护符；' + esc((shopCatalog && shopCatalog.version) || '1.2.1') + ' 所有护符 unlock=0，这个列表目前不改变战斗效果。</span></div><div class="lookGrid">';
+  html += '<div class="shopCard"><div class="row"><strong>护符发现（[charms] open）</strong><span class="hint">仅用于记录/同步已发现护符；' + esc((shopCatalog && shopCatalog.version) || '1.2.2') + ' 所有护符 unlock=0，这个列表目前不改变战斗效果。</span></div><div class="lookGrid">';
   for (const [id, name] of SHOP_CHARMS) {
     html += '<div class="lookItem"><div><b>' + esc(name) + '</b> <small>' + esc(id) + '</small></div><label class="metaInline"><input type="checkbox" ' + (draft.charms.includes(id) ? 'checked ' : '') + 'onchange="shopThroneToggleCharm(\'' + shopAttr(id) + '\')"> 已发现</label></div>';
   }

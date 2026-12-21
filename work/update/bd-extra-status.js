@@ -100,6 +100,9 @@ function shopBdStatusExtraTalentHtml(spire, catalog) {
   const ownedIds = Object.keys(owned);
   const repeatRaw = talents.repeat;
   const repeat = repeatRaw && typeof repeatRaw === 'object' && !Array.isArray(repeatRaw) ? repeatRaw : {};
+  const constants = doc && doc.constants ? doc.constants : {};
+  const plansCount = Number.isInteger(Number(constants.PLANS)) && Number(constants.PLANS) > 0 ? Number(constants.PLANS) : 3;
+  const keysLimit = Number.isInteger(Number(constants.KEYS_LIT)) && Number(constants.KEYS_LIT) >= 0 ? Number(constants.KEYS_LIT) : 2;
 
   if (!nodeList.length) {
     return html + '<div class="hint">当前 catalog 没有 <code>talents.nodes</code> 数据：只读到存档 <code>owned</code> ' +
@@ -109,7 +112,7 @@ function shopBdStatusExtraTalentHtml(spire, catalog) {
 
   const plans = talents.plans;
   const planNumber = shopBdStatusExtraNumber(talents.plan);
-  const planOk = planNumber !== null && Number.isInteger(planNumber) && planNumber >= 0 && planNumber <= 2;
+  const planOk = planNumber !== null && Number.isInteger(planNumber) && planNumber >= 0 && planNumber < plansCount;
   const planList = planOk && Array.isArray(plans) && Array.isArray(plans[planNumber]) ? plans[planNumber] : null;
   const fallback = !planList;
 
@@ -133,16 +136,9 @@ function shopBdStatusExtraTalentHtml(spire, catalog) {
     const value = repeat[id];
     return !(value !== undefined && value !== null && Number.isInteger(Number(value)) && Number(value) >= 1);
   });
-  const pointsTotal = (function () {
-    const best = Math.max(0, Number(spire.best_floor) || 0);
-    return 3 + Math.floor(Math.min(best, 100) / 2) + Math.floor(Math.max(0, best - 100) / 10);
-  })();
+  const pointsTotal = shopTalentPointsTotal();
   const talentPointCost = function (node, rank) {
-    if (!node) return 0;
-    if (node.kind === 'origin') return 0;
-    if (node.kind === 'key') return 3;
-    if (node.kind === 'endless') return Math.max(1, Math.ceil(Number(rank || 1) / 5));
-    return 1;
+    return shopTalentPoints(node, rank);
   };
   let pointsUsed = 0;
   let keysLit = 0;
@@ -158,11 +154,11 @@ function shopBdStatusExtraTalentHtml(spire, catalog) {
 
   html += '<div class="bdStatRow">';
   if (fallback) html += '<span>已解锁（回退列表）<b>' + shopBdStatusExtraEsc(activeIds.length) + '</b> 个节点</span>';
-  else html += '<span>当前方案 <b>方案 ' + shopBdStatusExtraEsc(planNumber + 1) + '</b> / 3</span><span>方案点亮 <b>' + shopBdStatusExtraEsc(activeIds.length) + '</b> 个节点</span>';
+  else html += '<span>当前方案 <b>方案 ' + shopBdStatusExtraEsc(planNumber + 1) + '</b> / ' + plansCount + '</span><span>方案点亮 <b>' + shopBdStatusExtraEsc(activeIds.length) + '</b> 个节点</span>';
   if (!fallback) {
     html += '<span>刻纹点 <b>' + shopBdStatusExtraEsc(pointsUsed) + ' / ' + shopBdStatusExtraEsc(pointsTotal) + '</b>' +
       (pointsUsed > pointsTotal ? ' <span class="bdPill warn">超过上限</span>' : '') + '</span>' +
-      '<span>誓约 <b>' + shopBdStatusExtraEsc(keysLit) + '</b> / 2</span>';
+      '<span>誓约 <b>' + shopBdStatusExtraEsc(keysLit) + '</b> / ' + keysLimit + '</span>';
   } else {
     html += '<span>刻纹点上限 <b>' + shopBdStatusExtraEsc(pointsTotal) + '</b></span>';
   }
@@ -171,18 +167,28 @@ function shopBdStatusExtraTalentHtml(spire, catalog) {
   html += '</div>';
 
   if (fallback) {
-    html += '<div class="hint"><b>无法确定当前方案</b>：<code>talents.plan</code> 不是 0–2 的整数，或 <code>talents.plans[plan]</code> 不是数组（旧档/损坏）。已回退显示 <code>owned</code> 中的 ' +
+    html += '<div class="hint"><b>无法确定当前方案</b>：<code>talents.plan</code> 不是 0–' + (plansCount - 1) + ' 的整数，或 <code>talents.plans[plan]</code> 不是数组（旧档/损坏）。已回退显示 <code>owned</code> 中的 ' +
       shopBdStatusExtraEsc(ownedIds.length) + ' 个已解锁节点（无尽节点等级取 <code>repeat[id]</code>，其余固定 1 级）。' +
       '回退列表只表示已解锁，不代表当前点亮；<b>无法判断</b>当前实际生效的是哪些节点。</div>';
   } else {
     const planCounts = [];
-    for (let i = 0; i < 3; i++) planCounts.push('方案 ' + (i + 1) + ' = ' + (Array.isArray(plans[i]) ? plans[i].length : '—'));
+    for (let i = 0; i < plansCount; i++) planCounts.push('方案 ' + (i + 1) + ' = ' + (Array.isArray(plans[i]) ? plans[i].length : '—'));
     html += '<div class="hint">口径：当前方案 = <code>talents.plan</code>（0 基，显示为方案 ' + shopBdStatusExtraEsc(planNumber + 1) + '）→ <code>talents.plans[plan]</code>；' +
       '无尽节点等级 = <code>talents.repeat[id]</code>（缺省 1 级）；<code>owned</code> 的值是<b>累计已付碎片，不是等级</b>。' +
-      '三个方案节点数：' + shopBdStatusExtraEsc(planCounts.join(' · ')) + '（当前用方案 ' + shopBdStatusExtraEsc(planNumber + 1) + '）。</div>';
+      plansCount + ' 个方案节点数：' + shopBdStatusExtraEsc(planCounts.join(' · ')) + '（当前用方案 ' + shopBdStatusExtraEsc(planNumber + 1) + '）。</div>';
+    const pr = constants.POINT_RULES && typeof constants.POINT_RULES === 'object' ? constants.POINT_RULES : {};
+    const cap = constants.POINT_CAP && typeof constants.POINT_CAP === 'object' ? constants.POINT_CAP : {};
+    const pKey = Number.isFinite(Number(pr.key)) ? Number(pr.key) : 3;
+    const pMin = Number.isFinite(Number(pr.endlessMin)) ? Number(pr.endlessMin) : 1;
+    const pOther = Number.isFinite(Number(pr.other)) ? Number(pr.other) : 1;
+    const pStep = Number(pr.endlessStep) > 0 ? Number(pr.endlessStep) : (Number(constants.ENDLESS_POINTS_PER_RANK) > 0 ? Number(constants.ENDLESS_POINTS_PER_RANK) : 5);
+    const pBase = Number.isFinite(Number(constants.BASE_POINTS)) ? Number(constants.BASE_POINTS) : 3;
+    const pFirst = Number(cap.first) > 0 ? Number(cap.first) : 100;
+    const pFirstDiv = Number(cap.firstDiv) > 0 ? Number(cap.firstDiv) : 2;
+    const pLaterDiv = Number(cap.laterDiv) > 0 ? Number(cap.laterDiv) : 10;
     html += '<div class="hint">刻纹点按游戏 <code>SpireTalents.points_used / points_total</code> 重算：' +
-      '<code>key</code> 3 点；<code>endless</code> 每 5 级 1 点（至少 1 点，<code>ceil(等级 / 5)</code>）；其余 1 点。' +
-      '上限 = <code>3 + floor(min(best_floor,100)/2) + floor(max(0,best_floor-100)/10)</code>。</div>';
+      '<code>key</code> ' + pKey + ' 点；<code>endless</code> 每 ' + pStep + ' 级 1 点（至少 ' + pMin + ' 点，<code>ceil(等级 / ' + pStep + ')</code>）；其余 ' + pOther + ' 点。' +
+      '上限 = <code>' + pBase + ' + floor(min(best_floor,' + pFirst + ')/' + pFirstDiv + ') + floor(max(0,best_floor-' + pFirst + ')/' + pLaterDiv + ')</code>。</div>';
   }
 
   if (fallback) {

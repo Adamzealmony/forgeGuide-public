@@ -13,7 +13,7 @@ function shopBdSlotIds() {
 }
 
 function shopBdVersionLabel() {
-  return (shopCatalog && shopCatalog.version) || '1.2.1';
+  return (shopCatalog && shopCatalog.version) || '1.2.2';
 }
 
 function shopBdRarityName(value) {
@@ -218,6 +218,18 @@ function shopBdTierEffectText(tier) {
   return tier.text || '';
 }
 
+function shopBdActiveBranchForTier(entry, tier, branchInfo) {
+  const list = tier && tier.branches;
+  if (!Array.isArray(list) || !list.length) return null;
+  const tags = ((shopCatalog && shopCatalog.crestBranches) || {})[entry.k] || [];
+  const info = branchInfo && branchInfo.crests ? branchInfo.crests[entry.k] : null;
+  const active = info && tags.includes(info.active) ? info.active : (tags[0] || '');
+  const index = tags.indexOf(active);
+  const branch = list[index] || list[0] || null;
+  if (!branch) return null;
+  return {tag: active, name: branch.n || shopBranchName(active), text: branch.t || '', info};
+}
+
 function shopBdStatusNumbers(loadout) {
   const gears = shopBdLoadoutGears(loadout || {});
   const counts = shopBdCrestCounts(gears);
@@ -291,8 +303,10 @@ function shopBdSlotCardHtml(slot, gear, changed) {
     if (!rune) return '';
     const base = shopRuneBase(rune) || {};
     const isMult = base.g === '倍率符文';
+    const branchName = shopRuneBranchName(rune);
     return '<div class="bdSocketLine"><span class="bdPill' + (isMult ? ' mult' : '') + '">' + (isMult ? '倍率符文' : '孔 ' + (i + 1)) + '</span> ' +
-      esc(base.n || rune.key) + ' · ' + esc(shopRuneGradeName(rune.grade)) + ' #' + esc(rune.uid) + '</div>';
+      esc(base.n || rune.key) + ' · ' + esc(shopRuneGradeName(rune.grade)) +
+      (branchName ? ' · 分支 ' + esc(branchName) : '') + ' #' + esc(rune.uid) + '</div>';
   }).join('');
   html += socketHtml || '<div class="hint">没有符文孔 / 没有已镶嵌符文。</div>';
   if ((gear.lines || []).length) {
@@ -347,7 +361,7 @@ function shopBdPreviewHtml() {
 
 /* ---------- status panels ---------- */
 
-function shopBdComboSectionHtml(counts) {
+function shopBdComboSectionHtml(counts, branchInfo) {
   const combos = data[3] || [];
   const active = combos.filter(o => shopComboActive(o, counts));
   let html = '<div class="bdSection"><h2>当前共鸣</h2>' +
@@ -355,8 +369,12 @@ function shopBdComboSectionHtml(counts) {
     '<span>纹章合计 <b>' + esc(shopCountsText(counts) || '无') + '</b></span></div>';
   if (!active.length) html += '<div class="hint">当前没有激活的组合共鸣。</div>';
   for (const combo of active) {
+    const req = shopComboReq(combo);
+    const branchBits = Object.keys(req).filter(id => (counts[id] || 0) >= 4 && branchInfo && branchInfo.crests && branchInfo.crests[id])
+      .map(id => shopCrestName(id) + '当前分支「' + shopBranchName(branchInfo.crests[id].active) + '」');
     html += '<div class="lineText"><span class="pill">' + esc(combo.n) + '</span> ' +
-      '<small>' + esc(combo.c || '') + '</small><div>' + esc(combo.d || '') + '</div></div>';
+      '<small>' + esc(combo.c || '') + (branchBits.length ? ' · ' + esc(branchBits.join('、')) : '') +
+      '</small><div>' + esc(combo.d || '') + '</div></div>';
   }
   html += '<div class="hint">已计入已穿尾翼自带的关联纹章（若有）。</div>';
   const character = shopBdCharacter();
@@ -367,9 +385,11 @@ function shopBdComboSectionHtml(counts) {
   return html + '</div>';
 }
 
-function shopBdCrestRowHtml(entry, count) {
+function shopBdCrestRowHtml(entry, count, branchInfo) {
   const tiers = entry.tiers || [];
   const next = tiers.find(t => count < Number(t.tier));
+  const tags = ((shopCatalog && shopCatalog.crestBranches) || {})[entry.k] || [];
+  const crestInfo = branchInfo && branchInfo.crests ? branchInfo.crests[entry.k] : null;
   let html = '<div class="bdCrestRow"><div><b>' + esc(entry.n || entry.k) + '</b><small>' + count + ' 枚' +
     (next ? ' · 下一档差 ' + (Number(next.tier) - count) + ' 枚' : ' · 已到最高档') + '</small></div>' +
     '<ul class="bdTierList">';
@@ -377,24 +397,53 @@ function shopBdCrestRowHtml(entry, count) {
     const n = Number(tier.tier);
     const on = count >= n;
     html += '<li class="' + (on ? 'on' : 'off') + '">' + n + ' 档 ' +
-      (on ? '✓ ' : '差 ' + (n - count) + ' 枚 ') + '：' + esc(shopBdTierEffectText(tier)) + '</li>';
+      (on ? '✓ ' : '差 ' + (n - count) + ' 枚 ');
+    const active = Array.isArray(tier.branches) && tier.branches.length
+      ? shopBdActiveBranchForTier(entry, tier, branchInfo) : null;
+    if (!active) {
+      html += '：' + esc(shopBdTierEffectText(tier)) + '</li>';
+      continue;
+    }
+    html += '：<b>' + (on ? '当前生效分支：' : '按当前符文计数，凑齐后生效：') + esc(active.name) + '</b> ' +
+      esc(active.text);
+    if (crestInfo && tags.length) {
+      html += ' <small class="hint">分支计数：' +
+        esc(tags.map(tag => shopBranchName(tag) + ' ' + (crestInfo.counts[tag] || 0)).join(' / ')) + '</small>';
+    }
+    html += '<details class="bdBranchOpts"><summary class="hint">全部分支 / 切换条件</summary>';
+    for (let i = 0; i < tags.length; i++) {
+      const tag = tags[i];
+      const branch = tier.branches[i] || {};
+      const current = tag === active.tag;
+      let suffix = '';
+      if (current) {
+        suffix = on ? '（当前生效）' : (crestInfo ? '（按当前计数凑齐后生效）' : '（默认）');
+      } else if (crestInfo) {
+        const need = Math.max(1, (crestInfo.counts[active.tag] || 0) - (crestInfo.counts[tag] || 0) + 1);
+        suffix = '（再 ' + need + ' 枚' + shopBranchName(tag) + '符文可切换）';
+      }
+      html += '<div' + (current ? ' class="bdBranchActive"' : '') + '><b>' + esc(branch.n || shopBranchName(tag)) + '</b>' +
+        (branch.default ? ' · 默认' : '') + '：' + esc(branch.t || '') +
+        (suffix ? ' <small>' + esc(suffix) + '</small>' : '') + '</div>';
+    }
+    html += '</details></li>';
   }
   return html + '</ul></div>';
 }
 
-function shopBdCrestSectionHtml(counts) {
+function shopBdCrestSectionHtml(counts, branchInfo) {
   const entries = data[4] || [];
   const withAny = entries.filter(e => (counts[e.k] || 0) > 0)
     .sort((a, b) => (counts[b.k] || 0) - (counts[a.k] || 0) || String(a.n).localeCompare(String(b.n), 'zh'));
   const rest = entries.filter(e => !(counts[e.k] || 0));
   let html = '<div class="bdSection"><h2>纹章（2 / 4 / 6 档）</h2>' +
-    '<div class="hint">件数来自已穿装备（含尾翼的关联纹章）、已镶符文、纹章十与角色自带纹章；只列出数据中实际存在的档位与分支。分支部位显示全部分支，最终游戏内分支选择仍以游戏为准。</div>';
+    '<div class="hint">件数来自已穿装备（含尾翼的关联纹章）、已镶符文、纹章十与角色自带纹章。4/6 件分支由全身已镶/刻印的符文分支计数决定：最高者生效，同票取佩戴顺序先遇到的，未佩戴分支符文则用默认分支。已凑齐显示当前生效分支；未凑齐显示下一档、缺口与按当前计数的预测分支。</div>';
   if (!withAny.length) html += '<div class="hint">当前没有任何纹章。</div>';
-  else html += '<div class="bdCrestGrid">' + withAny.map(e => shopBdCrestRowHtml(e, counts[e.k] || 0)).join('') + '</div>';
+  else html += '<div class="bdCrestGrid">' + withAny.map(e => shopBdCrestRowHtml(e, counts[e.k] || 0, branchInfo)).join('') + '</div>';
   if (rest.length) {
     html += '<details><summary class="hint">全部 ' + entries.length + ' 种纹章（含 0 枚纹章）的 2 / 4 / 6 档门槛</summary>' +
       '<div class="bdCrestGrid" style="margin-top:8px">' +
-      rest.map(e => shopBdCrestRowHtml(e, 0)).join('') + '</div></details>';
+      rest.map(e => shopBdCrestRowHtml(e, 0, branchInfo)).join('') + '</div></details>';
   }
   return html + '</div>';
 }
@@ -497,7 +546,7 @@ function shopBdComboMissing(combo, counts) {
   return {missing, text: text.join('、')};
 }
 
-function shopBdUnmetSectionHtml(gears, counts) {
+function shopBdUnmetSectionHtml(gears, counts, branchInfo) {
   const nearCombos = [];
   for (const combo of (data[3] || [])) {
     if (shopComboActive(combo, counts)) continue;
@@ -537,8 +586,11 @@ function shopBdUnmetSectionHtml(gears, counts) {
   if (nearCrests.length) {
     html += '<div class="bdMeta"><b>纹章下一档</b></div><div class="bdNearList">';
     for (const row of nearCrests) {
+      const active = shopBdActiveBranchForTier(row.entry, row.tier, branchInfo);
+      const effectText = active ? active.name + '：' + active.text : shopBdTierEffectText(row.tier);
       html += '<div><b>' + esc(row.entry.n) + '</b> ' + row.count + ' 枚 → ' + row.tier.tier + ' 档还差 ' +
-        (Number(row.tier.tier) - row.count) + ' 枚：' + esc(shopBdTierEffectText(row.tier)) + '</div>';
+        (Number(row.tier.tier) - row.count) + ' 枚：' + esc(effectText) +
+        (active ? ' <small class="hint">（按当前符文分支计数预测）</small>' : '') + '</div>';
     }
     html += '</div>';
   }
@@ -577,6 +629,7 @@ function shopRenderBd() {
   const draft = shopBdEnsureDraft();
   const gears = shopBdLoadoutGears(draft);
   const counts = shopBdCrestCounts(gears);
+  const branchInfo = shopGearBranchInfo(gears);
   const changed = shopBdChangedSlots();
   const ch = shopBdCharacter();
   let html = '<div class="shopCard"><h2>当前 BD · 身上穿戴</h2>' +
@@ -594,11 +647,11 @@ function shopRenderBd() {
     '</div>';
   html += shopBdDraftBarHtml();
   html += shopBdPreviewHtml();
-  html += shopBdComboSectionHtml(counts);
-  html += shopBdCrestSectionHtml(counts);
+  html += shopBdComboSectionHtml(counts, branchInfo);
+  html += shopBdCrestSectionHtml(counts, branchInfo);
   html += shopBdSetSectionHtml(gears);
   html += shopBdRuneSectionHtml(gears);
-  html += shopBdUnmetSectionHtml(gears, counts);
+  html += shopBdUnmetSectionHtml(gears, counts, branchInfo);
   if (typeof shopBdKitsHtml === 'function') html += shopBdKitsHtml();
   if (typeof shopBdStatusExtraHtml === 'function') html += shopBdStatusExtraHtml(gears, counts);
   else html += shopBdOtherSectionHtml();
@@ -736,7 +789,12 @@ function shopBdPickCardHtml(gear) {
   if (gear.apex) bits.push('Apex ' + (shopApex(gear.apex.id) ? shopApex(gear.apex.id).text.replaceAll('{0}', String(shopApex(gear.apex.id).min)) : gear.apex.id));
   if (gear.crest10) bits.push('纹章十 ' + shopCrestName(gear.crest10));
   if (extra) bits.push(extra);
-  const sockets = (gear.sockets || []).map(uid => uid && shopRuneByUid(uid) ? shopRuneByUid(uid).key : '').filter(Boolean);
+  const sockets = (gear.sockets || []).map(uid => {
+    const rune = uid ? shopRuneByUid(uid) : null;
+    if (!rune) return '';
+    const branchName = shopRuneBranchName(rune);
+    return rune.key + (branchName ? '（分支 ' + branchName + '）' : '');
+  }).filter(Boolean);
   return '<button type="button" class="bdDrawerItem' + (on ? ' on' : '') + '"' + (effectText ? ' title="' + shopAttr(effectText) + '"' : '') + ' onclick="shopBdPickPending(' + gear.uid + ')">' +
     '<span class="bdDrawerTitle"><b>' + esc(shopGearTitle(gear)) + (isCurrent ? ' · 当前装备' : '') + '</b><i>#' + gear.uid + '</i></span>' +
     '<small>' + esc([baseBadge, item.n || gear.base, bits.join(' · ')].filter(Boolean).join(' · ')) + '</small>' +
@@ -1151,7 +1209,8 @@ function shopBdRuneDrawerHtml() {
     ? (d.source === 'catalog'
       ? '新建模式：从全部 ' + Object.keys(shopCatalog.runes || {}).length + ' 条符文目录选基础符文，下方自定义品质 / 额外纹章 / 效果（默认普通）；确认后作为新符文加入本次写入。'
       : '从已拥有符文中选择（会克隆成新符文 uid，不改原符文）。没有想要的？用上方「＋ 新建符文」从符文目录自定义。')
-    : '目录现已包含 548 条倍率符文，搜索 / 分类 / 纹章筛选后确认。';
+    : '目录现已包含 ' + Object.values(shopCatalog.runes || {}).filter(rune => rune && rune.g === '倍率符文').length +
+      ' 条倍率符文，搜索 / 分类 / 纹章筛选后确认。';
   return '<div class="perfectPickerBackdrop" onclick="if(event.target===this)shopCloseRuneDrawer()">' +
     '<div class="perfectPicker" role="dialog" aria-modal="true" aria-label="' + esc(title) + '" ' +
     'onkeydown="if(event.key===\'Escape\'){event.preventDefault();shopCloseRuneDrawer();}">' +

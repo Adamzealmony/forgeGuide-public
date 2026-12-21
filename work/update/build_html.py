@@ -55,7 +55,7 @@ def _extra_guide_groups(catalog):
         wings.append({
             "k": key, "n": item.get("n") or key, "g": "尾翼", "type": item.get("trait") or "尾翼", "a": [],
             "d": item.get("legendText") or item.get("trait") or "",
-            "c": "尾翼 · 独立部位（固定史诗；1.2.1 可强化至 +20、不产生随机词条、0 个符文孔）；装备工坊 → 尾翼",
+            "c": "尾翼 · 独立部位（固定史诗；1.2.1 起可强化至 +20、不产生随机词条、0 个符文孔）；装备工坊 → 尾翼",
             "statsText": _stats_text(item.get("baseStats")), "trait": item.get("trait") or "",
             "legendText": item.get("legendText") or "", "crests": item.get("crests") or [], "section": "wing",
         })
@@ -222,6 +222,14 @@ for i, group in enumerate(fresh["groups"]):
             o["g"] = prev["g"]
 version = fresh["version"]
 catalog = json.loads(P("sync/spire_catalog.json").read_text(encoding="utf-8"))
+branch_names = catalog.get("branchNames") or {}
+branch_crests = catalog.get("branchCrests") or {}
+for row in fresh["groups"][0]:
+    meta = (catalog.get("runes") or {}).get(row.get("k")) or {}
+    branch = str(meta.get("branch") or "")
+    row["branch"] = branch
+    row["branchName"] = meta.get("branchName") or branch_names.get(branch, "")
+    row["branchCrest"] = meta.get("branchCrest") or branch_crests.get(branch, "")
 gear_by_key = {}
 for bucket in ("items", "artifacts", "wings"):
     for key, item in (catalog.get(bucket) or {}).items():
@@ -241,12 +249,19 @@ if codex_extra:
 s = s.replace("1.1.2", version)
 s = s.replace("依据 " + version + " 正式版", "依据 '+gameVersion+' 正式版")
 s = s.replace("let tab=0", "let gameVersion='" + version + "';let tab=0")
+ext_js = ""
+if P("workbench-ext.js").is_file():
+    # Optional local extension. Public source sync does not copy this file and
+    # the public release workflow deletes it before building, so public builds
+    # simply have no fgAfterShop*/fgNativeSaveResponse target.
+    ext_js = P("workbench-ext.js").read_text(encoding="utf-8") + "\n"
 s = s.replace(
     "function refreshCombos",
     P("web.js").read_text(encoding="utf-8") + "\n" +
     P("perfect-core.js").read_text(encoding="utf-8") + "\n" +
     P("perfect-presets.js").read_text(encoding="utf-8") + "\n" +
     P("perfect-ui.js").read_text(encoding="utf-8") + "\n" +
+    ext_js +
     P("workshop.js").read_text(encoding="utf-8") + "\n" +
     P("workshop-extras.js").read_text(encoding="utf-8") + "\n" +
     P("bd-editor.js").read_text(encoding="utf-8") + "\n" +
@@ -254,7 +269,7 @@ s = s.replace(
     P("save-extra.js").read_text(encoding="utf-8") + "\n" +
     P("evolution-editor.js").read_text(encoding="utf-8") + "\nfunction refreshCombos",
 )
-s = s.replace("source='2026-12-14", "source='2026-12-15")
+s = s.replace("source='2026-12-14 存档快照'", "source='" + version + " 存档快照'")
 import sys
 out = P(sys.argv[1]) if len(sys.argv) > 1 else P("../../outputs/ForgeGuide.html")
 out.parent.mkdir(parents=True, exist_ok=True)

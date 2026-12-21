@@ -74,7 +74,7 @@ function shopPerfectApexAllowedForGear(id, gi, state) {
   const item = gear ? shopPerfectItem(gear.base) : null;
   if (!apex || !item) return false;
   if (state.mode === "tool") return true;
-  if (Array.isArray(apex.slots) && apex.slots.length && !apex.slots.includes(item.slot)) return false;
+  if (Array.isArray(apex.slots) && !apex.slots.includes(item.slot)) return false;
   if (item.slot === "weapon" && apex.only && !shopOnlyAllowed(apex.only, item)) return false;
   return true;
 }
@@ -848,7 +848,20 @@ function shopPerfectRuneDesc(key, grade) {
     const gi = Math.max(0, Math.min(Number(grade) || 0, guide.v.length - 1));
     if (guide.v[gi] !== undefined) desc = desc.replaceAll("{0}", String(guide.v[gi]));
   }
+  const branchLabel = shopPerfectRuneBranchLabel(key);
+  if (branchLabel && !desc.includes("符文分支：")) desc += (desc ? "\n" : "") + "符文分支：" + branchLabel;
   return desc;
+}
+function shopPerfectRuneBranchLabel(key) {
+  const rune = shopPerfectRuneBase(key);
+  const tag = (rune && rune.branch) ||
+    (typeof shopRuneBranchTag === "function" ? shopRuneBranchTag(key) : "");
+  if (!tag) return "";
+  const name = (rune && rune.branchName) ||
+    (typeof shopBranchName === "function" ? shopBranchName(tag) : tag);
+  const crest = (rune && rune.branchCrest) ||
+    (typeof shopBranchCrestId === "function" ? shopBranchCrestId(tag) : "");
+  return name + (crest ? "（" + shopPerfectCrestName(crest) + " 4/6 件分支）" : "");
 }
 function shopPerfectRuneGradeName(grade) {
   if (typeof shopRuneGradeName === "function") return shopRuneGradeName(grade);
@@ -865,9 +878,11 @@ function shopPerfectRunePickerItemHtml(key, rune, on, grade) {
     : grade;
   const desc = shopPerfectRuneDesc(key, useGrade);
   const crests = shopPerfectRuneCrestIds(rune).map(shopPerfectCrestName).filter(Boolean);
+  const branchLabel = shopPerfectRuneBranchLabel(key);
   const meta = [
     rune.g || "",
     "品质 " + shopPerfectRuneGradeName(useGrade),
+    branchLabel ? "分支 " + branchLabel : "",
     crests.length ? "纹章 " + crests.join("、") : "",
   ].filter(Boolean).join(" · ");
   if (needs.length) tags.push("需 " + needs.join("/"));
@@ -1281,6 +1296,7 @@ function shopPerfectPlanText(providedState, providedCalc) {
     for (const rune of gear.runes) {
       const base = shopPerfectRuneBase(rune.key);
       const extra = [
+        "分支 " + (shopPerfectRuneBranchLabel(rune.key) || "无"),
         "额外 " + (shopCrestName(rune.crest) || "无"),
         "效果 " + ((shopPerfectSpire().runeEffects || {})[rune.effect] || rune.effect || "无"),
       ];
@@ -1309,6 +1325,10 @@ function shopPerfectPlanText(providedState, providedCalc) {
   lines.push("纹章计数：" + Object.entries(calc.crestCounts).filter(([, count]) => count > 0)
     .sort((a, b) => b[1] - a[1])
     .map(([id, count]) => shopCrestName(id).replace("纹章", "") + "×" + count).join(" · "));
+  lines.push("当前生效的 4/6 件分支：" + (Object.entries(calc.branches || {}).length
+    ? Object.entries(calc.branches).map(([id, branch]) =>
+      shopPerfectCrestName(id) + "→" + branch.n + "（" + branch.text + "）").join("；")
+    : "无"));
   const setEntries = Object.entries(calc.setCounts || {}).filter(([, count]) => count > 0);
   lines.push("套装件数：" + (setEntries.length
     ? setEntries.map(([id, count]) => ((shopPerfectCatalog().gearExtras.sets[id] || {}).n || id) + "×" + count).join(" · ")
@@ -2555,6 +2575,7 @@ function shopPerfectGearEditorHtml(gi, state, calc, levelByRune, triggerByRune) 
   for (let ri = 0; ri < (gear.runes || []).length; ri++) {
     const rune = gear.runes[ri];
     const base = shopPerfectRuneBase(rune.key);
+    const branchLabel = shopPerfectRuneBranchLabel(rune.key);
     const level = levelByRune.get(rune);
     const activeRune = ri < owedSockets;
     const any = String(shopPerfectSpire().anyCrestEffect || "any_crest");
@@ -2592,6 +2613,7 @@ function shopPerfectGearEditorHtml(gi, state, calc, levelByRune, triggerByRune) 
       (base && base.a && base.a.length
         ? '<div class="hint">本体纹章：' + esc(base.a.join("、")) + (base.fits && base.fits !== "all" ? "；限制：" + esc(base.fits) : "") + '</div>'
         : "") +
+      (branchLabel ? '<div class="hint">符文分支：' + esc(branchLabel) + '</div>' : "") +
       (() => {
         if (!base) return "";
         const trigger = triggerByRune && triggerByRune.get(rune);
@@ -2697,7 +2719,7 @@ function shopPerfectView() {
   const ruleVersion = shopPerfectRuleVersion();
   const modeNote = state.mode === "tool"
     ? '<div class="hint">工具模式（测试/复现）：放宽词条槽位/武器限制、武器元素唯一限制与 Apex 适用限制；普通词条在规则模式下也允许重复。强化上限、纹章十 +10/Apex、阵营套装与符文孔数仍按 ' + esc(ruleVersion) + ' 规则检查；写入后能否被游戏接受需实机确认。</div>'
-    : '<div class="hint">规则模式：按高塔 ' + esc(ruleVersion) + ' 规则校验。普通词条可以重复；只有带唯一标记的武器元素词条每件限一条；强化上限按品质为 +10/+10/+15/+20/+30（神器上限 +999；尾翼为史诗档 +20；+10 以上仍按 ' + esc(ruleVersion) + ' 成长公式计算）；Apex 需至少 +10；纹章十需至少 +10 且先有 Apex（+10 以上可保留）；阵营套装可用于头盔/护甲/靴子/尾翼；符文孔不随强化变化，普通装备 3 孔、神器武器 5 孔；尾翼强化不产生随机词条。第 5 槽尾翼可选加入预览（史诗品质、0 孔，可强化 +0..+20）；不加入时生成仍保留当前尾翼，但不计入本页计数。</div>';
+    : '<div class="hint">规则模式：按高塔 ' + esc(ruleVersion) + ' 规则校验。普通词条可以重复；只有带唯一标记的武器元素词条每件限一条；普通装备强化上限按品质为 +10/+10/+15/+20/+30，传说装备与神器上限 +999（+10 以上仍按 ' + esc(ruleVersion) + ' 成长公式计算）；尾翼为史诗档 +20；Apex 需至少 +10；纹章十需至少 +10 且先有 Apex（+10 以上可保留）；阵营套装可用于头盔/护甲/靴子/尾翼；符文孔不随强化变化，普通装备 3 孔、神器武器 5 孔；尾翼强化不产生随机词条。第 5 槽尾翼可选加入预览（史诗品质、0 孔，可强化 +0..+20）；不加入时生成仍保留当前尾翼，但不计入本页计数。</div>';
   return {
     catalog, state, effective, calc, preset, currentState: current.state, currentCalc: current.calc,
     saveLoaded, currentCharacter, selectedCharacter, levelByRune, triggerByRune,
@@ -3728,7 +3750,8 @@ function shopPerfectTrainingDummyTraitSimulation(state, calc) {
 function shopPerfectMultiplierCoverageHtml(calc) {
   const rows = ((calc && calc.runes) || []).filter(row => row.base && row.base.type === "multiplier");
   if (!rows.length) {
-    return '<div class="hint" id="perfectMultiplierUsedNote">当前配装没有倍率符文；9 个默认模板中只有「终焉之刻」含倍率符文（可在符文选择器手动加入 548 条）。</div>';
+    return '<div class="hint" id="perfectMultiplierUsedNote">当前配装没有倍率符文；9 个默认模板中只有「终焉之刻」含倍率符文（可在符文选择器手动加入 ' +
+      shopPerfectRuneCatalogStats().multiplier + ' 条）。</div>';
   }
   const names = rows.slice(0, 8).map(row => row.base.n + "（Lv." + (row.level || 1) + "）").join("、");
   return '<div class="hint" id="perfectMultiplierUsedNote">当前配装含 <b>' + rows.length + '</b> 枚倍率符文：' + esc(names) +
@@ -3883,7 +3906,7 @@ function shopPerfectSummaryContent(view) {
       .map(([id, count]) => '<span class="pill' + (count > 6 ? ' danger' : '') + '">' +
         esc(shopPerfectCrestName(id).replace("纹章", "")) + ' ×' + count + (count > 6 ? "（溢出）" : "") + '</span>').join("") + '</div>' +
     (Object.keys(calc.branches).length
-      ? '<div class="hint" style="margin-top:8px">4/6 件分支</div>' +
+      ? '<div class="hint" style="margin-top:8px">当前生效的 4/6 件分支（按已佩戴符文的分支计数）</div>' +
         Object.entries(calc.branches).map(([id, branch]) => '<div class="hint">' + esc(shopPerfectCrestName(id)) + ' · ' +
           esc(branch.n) + '：' + esc(branch.text) + '</div>').join("")
       : "") +
@@ -3936,7 +3959,7 @@ function shopPerfectEditorGearCardsContent(view) {
 function shopPerfectEditorContent(view) {
   const ruleVersion = shopPerfectRuleVersion();
   return '<h2>编辑配装</h2>' +
-    '<div class="hint">本页默认模板为传说品质 +10、3 个普通符文孔（' + esc(ruleVersion) + ' 孔位不再随强化等级赠送）；品质、强化（按 ' + esc(ruleVersion) + ' 品质上限；神器无上限）、阵营套装、外观、自定义名称与符文品质均可调。武器底材可选 19 把神器，选神器时自动补到 5 个符文孔（用当前符文模板填充，可自行更换）；切回普通武器时只写入前 3 个孔。纹章十在至少 +10 且有 Apex 时可选；+10 以上继续强化会保留（降到 +10 以下会清）；降低强化后，超出当前词条上限的行会保留但标记为未生效，且不会写入存档。第 5 槽尾翼可在本页加入预览（可保留当前尾翼、换任意尾翼底材/套装或移除）；尾翼为史诗品质、0 孔，可强化 +0..+20，强化不产生随机词条。底材与词条选项会随「规则模式」与底材开关变化。</div>' +
+    '<div class="hint">本页默认模板为传说品质 +10、3 个普通符文孔（' + esc(ruleVersion) + ' 孔位不再随强化等级赠送）；品质、强化（按 ' + esc(ruleVersion) + ' 品质上限；传说装备与神器无上限）、阵营套装、外观、自定义名称与符文品质均可调。武器底材可选 19 把神器，选神器时自动补到 5 个符文孔（用当前符文模板填充，可自行更换）；切回普通武器时只写入前 3 个孔。纹章十在至少 +10 且有 Apex 时可选；+10 以上继续强化会保留（降到 +10 以下会清）；降低强化后，超出当前词条上限的行会保留但标记为未生效，且不会写入存档。第 5 槽尾翼可在本页加入预览（可保留当前尾翼、换任意尾翼底材/套装或移除）；尾翼为史诗品质、0 孔，可强化 +0..+20，强化不产生随机词条。底材与词条选项会随「规则模式」与底材开关变化。</div>' +
     '<div id="perfectOptimizeBarHost">' + shopPerfectOptimizeBarHtml(view.state) + '</div>' +
     '<div id="perfectEditorTopActions">' + shopPerfectEditorTopActionsContent(view) + '</div>' +
     '<div id="perfectGearHost">' + shopPerfectEditorGearCardsContent(view) + '</div>' +

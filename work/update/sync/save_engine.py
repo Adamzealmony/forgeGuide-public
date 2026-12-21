@@ -529,6 +529,7 @@ def summary_from_text(text, save_path, catalog=None, extra=None):
         "earned": value(spire_keys, "earned", 0),
         "best_floor": value(spire_keys, "best_floor", 0),
         "best_floor_coop": value(spire_keys, "best_floor_coop", 0),
+        "flagged_week": value(spire_keys, "flagged_week", 0),
         "next_crest": value(spire_keys, "next_crest", ""),
         "next_uid": value(spire_keys, "next_uid", 0),
         "auto_melt": value(spire_keys, "auto_melt", False),
@@ -721,6 +722,14 @@ def gear_is_artifact(catalog, base):
     return bool(item.get("artifact"))
 
 
+def gear_is_uncapped(catalog, base):
+    """SpireGear.uncapped(): ITEMS[base] is hidden OR has a 'legend' entry."""
+    if gear_is_artifact(catalog, base):
+        return True
+    item = (catalog.get("items") or {}).get(base) or {}
+    return bool(item.get("hidden") or item.get("legend"))
+
+
 def gear_item(catalog, base):
     return (
         (catalog.get("items") or {}).get(base)
@@ -741,6 +750,12 @@ def max_gear_enhance(catalog, grade, base):
             return int(caps[index])
         return int(spire.get("maxEnhance", 10))
     if gear_is_artifact(catalog, base):
+        return int(spire.get("enhanceTop", 999))
+    if gear_is_uncapped(catalog, base):
+        # 1.2.1 SpireGear.uncapped = ITEMS.has(base) and
+        # (ItemCatalog.is_hidden(base) or ItemCatalog.is_legendary(base)).
+        # Legendary regular gear (e.g. ransom_crown) uses +999, not grade 4's
+        # printed +30 cap.  Current saves already contain ransom_crown +31.
         return int(spire.get("enhanceTop", 999))
     if caps:
         index = max(0, min(int(grade), len(caps) - 1))
@@ -1216,9 +1231,15 @@ def _int_value(value, label, low, high=None):
     return value
 
 
-def _talent_points_total(best_floor):
+def _talent_points_total(best_floor, catalog=None):
+    constants = _talent_constants(catalog) if catalog is not None else {}
+    base = _positive_int(constants.get("BASE_POINTS"), 3)
+    cap = constants.get("POINT_CAP") if isinstance(constants.get("POINT_CAP"), dict) else {}
+    first = _positive_int(cap.get("first"), 100)
+    first_div = _positive_int(cap.get("firstDiv"), 2)
+    later_div = _positive_int(cap.get("laterDiv"), 10)
     best = max(0, int(best_floor or 0))
-    return 3 + min(best, 100) // 2 + max(0, best - 100) // 10
+    return base + min(best, first) // first_div + max(0, best - first) // later_div
 
 
 DEFAULT_TALENT_ENDLESS_MAX = 40
@@ -1271,15 +1292,17 @@ def _talent_endless_times(level, catalog=None):
     return float(min(capped, full)) + float(max(0, capped - full)) * 0.5
 
 
-def _talent_endless_owned_total(rank, node, max_level=None):
+def _talent_endless_owned_total(rank, node, max_level=None, catalog=None):
     """Cumulative shard cost for owning endless ranks 1..rank.
 
     1.2.1 caps an endless node at ENDLESS_MAX (40).  ``rank`` is clamped to
     that real cap (or an explicit ``max_level``) so cost extrapolation never
     prices a level the game refuses to store.  The stored
     ``endlessOwnedTotals`` table is used when it covers the rank; otherwise
-    the game's ``round(2000 * 1.15 ** (level - 1))`` price series is
-    continued with the same per-step rounding.
+    the game's ``round(ENDLESS_PRICE * ENDLESS_STEP ** (level - 1))`` price
+    series is continued with the same per-step rounding.  Pass the catalog
+    so 1.2.2's ENDLESS_PRICE=400 / ENDLESS_STEP=1.08 are used; without it the
+    legacy 1.2.1 values are only a last-resort fallback.
     """
     node = node if isinstance(node, dict) else {}
     if isinstance(rank, bool):
@@ -1303,26 +1326,44 @@ def _talent_endless_owned_total(rank, node, max_level=None):
     totals = node.get("endlessOwnedTotals") or []
     if 1 <= rank <= len(totals):
         return int(totals[rank - 1])
+    constants = ((catalog or {}).get("talents") or {}).get("constants") or {}
+    step = Decimal(str(constants.get("ENDLESS_STEP", "1.15")))
+    base_price = int(node.get("price") or constants.get("ENDLESS_PRICE") or 2000)
     total = Decimal(0)
-    price = Decimal(int(node.get("price") or 2000))
+    price = Decimal(base_price)
     start = 1
     if totals:
         start = len(totals) + 1
         total = Decimal(int(totals[-1]))
-        price = Decimal(int(node.get("price") or 2000)) * (Decimal("1.15") ** len(totals))
+        price = Decimal(base_price) * (step ** len(totals))
     for _level in range(start, rank + 1):
         total += price.quantize(Decimal("1"), rounding=ROUND_HALF_UP)
-        price *= Decimal("1.15")
+        price *= step
     return int(total)
 
 
 def _validate_talents(value, catalog, sections):
     doc = catalog.get("talents") or {}
+    constants = _talent_constants(catalog)
+    plans_count = _positive_int(constants.get("PLANS"), 3)
+    keys_limit = _positive_int(constants.get("KEYS_LIT"), 2)
+    point_rules = constants.get("POINT_RULES") if isinstance(constants.get("POINT_RULES"), dict) else {}
+    point_origin = int(point_rules.get("origin", 0))
+    point_key = int(point_rules.get("key", 3))
+    point_other = int(point_rules.get("other", 1))
+    point_endless_min = int(point_rules.get("endlessMin", 1))
+    endless_per_point = int(constants.get("ENDLESS_POINTS_PER_RANK", point_rules.get("endlessStep", 5)) or 5)
     nodes = {str(n.get("id")): n for n in (doc.get("nodes") or []) if n.get("id")}
     if not nodes:
         raise ValueError("工坊目录缺少刻纹盘节点数据")
-    if not isinstance(value, dict) or set(value.keys()) != {"owned", "plan", "plans", "repeat"}:
-        raise ValueError("刻纹盘必须完整包含 owned / plan / plans / repeat 四个字段")
+    required = {"owned", "plan", "plans", "repeat"}
+    # 1.2.2 adds SpireTalents.PRICE_V=2 and stores the same marker in the
+    # save next to the four classic fields.  The game uses it to run its
+    # one-off talent-price cut (PRICE / ENDLESS_PRICE / ENDLESS_STEP changed
+    # in 1.2.2); drop it and the game would treat the save as an old price
+    # version again.  Preserve it verbatim on every talent edit.
+    if not isinstance(value, dict) or not required.issubset(value.keys()) or not set(value.keys()).issubset(required | {"price_v"}):
+        raise ValueError("刻纹盘必须完整包含 owned / plan / plans / repeat 四个字段（可带新版 price_v）")
     owned_raw = value.get("owned")
     repeat_raw = value.get("repeat")
     if not isinstance(owned_raw, dict) or not isinstance(repeat_raw, dict):
@@ -1354,14 +1395,13 @@ def _validate_talents(value, catalog, sections):
         if nodes[nid].get("kind") == "endless":
             repeat.setdefault(nid, 1)
     plan = value.get("plan")
-    if not _is_int(plan) or not (0 <= plan <= 2):
-        raise ValueError("刻纹盘当前方案必须是 0-2")
+    if not _is_int(plan) or not (0 <= plan < plans_count):
+        raise ValueError("刻纹盘当前方案必须是 0-%d" % (plans_count - 1))
     plans_raw = value.get("plans")
-    if not isinstance(plans_raw, list) or len(plans_raw) != 3:
-        raise ValueError("刻纹盘 plans 必须是 3 个数组")
+    if not isinstance(plans_raw, list) or len(plans_raw) != plans_count:
+        raise ValueError("刻纹盘 plans 必须是 %d 个数组" % plans_count)
     best_floor = int(_value_of(sections, "spire", "best_floor", 0) or 0)
-    total_points = _talent_points_total(best_floor)
-    endless_per_point = int((doc.get("constants") or {}).get("ENDLESS_POINTS_PER_RANK", 5) or 5)
+    total_points = _talent_points_total(best_floor, catalog)
     plans = []
     for plan_index, raw_plan in enumerate(plans_raw):
         if not isinstance(raw_plan, list) or any(not isinstance(x, str) for x in raw_plan):
@@ -1376,8 +1416,8 @@ def _validate_talents(value, catalog, sections):
             if int(nodes[nid].get("gate") or 0) > best_floor:
                 raise ValueError("刻纹盘方案 %d 的节点 %s 需要最高层 %d" % (plan_index + 1, nid, int(nodes[nid].get("gate") or 0)))
         keys_lit = sum(1 for nid in raw_plan if nodes[nid].get("kind") == "key")
-        if keys_lit > 2:
-            raise ValueError("刻纹盘方案 %d 最多点亮 2 个誓约节点" % (plan_index + 1))
+        if keys_lit > keys_limit:
+            raise ValueError("刻纹盘方案 %d 最多点亮 %d 个誓约节点" % (plan_index + 1, keys_limit))
         allowed = set(raw_plan)
         seen = {"origin"}
         queue = deque(["origin"])
@@ -1394,18 +1434,24 @@ def _validate_talents(value, catalog, sections):
         for nid in raw_plan:
             kind = nodes[nid].get("kind")
             if kind == "key":
-                used += 3
+                used += point_key
             elif kind == "endless":
                 # SpireTalentData.points(): max(1, ceil(level / 5)) — one
                 # point per 5 ranks, not 5 points per rank (the old code had
                 # the division backwards; 2020-floor plan 1 is 245/245).
-                used += max(1, math.ceil(repeat.get(nid, 1) / endless_per_point))
+                used += max(point_endless_min, math.ceil(repeat.get(nid, 1) / endless_per_point))
             else:
-                used += 1
+                used += point_other
         if used > total_points:
             raise ValueError("刻纹盘方案 %d 需要 %d 点，超过当前上限 %d" % (plan_index + 1, used, total_points))
         plans.append(list(raw_plan))
-    return {"owned": owned, "plan": int(plan), "plans": plans, "repeat": repeat}
+    result = {"owned": owned, "plan": int(plan), "plans": plans, "repeat": repeat}
+    if "price_v" in value:
+        price_v = value.get("price_v")
+        if not _is_int(price_v) or price_v < 0:
+            raise ValueError("刻纹盘 price_v 必须是非负整数")
+        result["price_v"] = int(price_v)
+    return result
 
 
 def _simple_list(value, label):

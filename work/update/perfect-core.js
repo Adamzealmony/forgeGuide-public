@@ -10,6 +10,117 @@ let shopPerfectRunePicker = null;
 let shopPerfectBaseSearch = null;
 const shopPerfectPresetDrafts = {};
 
+/* Rune-branch rule shared with workshop.js.  Kept in both files (guarded) so
+ * pure perfect-core UI tests that do not load workshop.js still get the real
+ * GameState.branch_info behaviour.  See workshop.js for the full comment. */
+if (typeof shopBranchInfoFromKeys !== "function") {
+  globalThis.shopBranchNamesMap = function () {
+    if (typeof shopCatalog !== "undefined" && shopCatalog && shopCatalog.branchNames) return shopCatalog.branchNames;
+    const out = {};
+    const branches = (typeof shopCatalog !== "undefined" && shopCatalog && shopCatalog.crestBranches) || {};
+    const entries = (typeof data !== "undefined" && data && data[4]) || [];
+    for (const crest of Object.keys(branches)) {
+      const entry = entries.find(item => item && item.k === crest);
+      let list = null;
+      for (const tier of (entry && entry.tiers) || []) {
+        if (tier && Array.isArray(tier.branches) && tier.branches.length) { list = tier.branches; break; }
+      }
+      (branches[crest] || []).forEach((tag, index) => {
+        const hit = list && list[index];
+        if (hit && hit.n) out[tag] = hit.n;
+      });
+    }
+    return out;
+  };
+  globalThis.shopBranchName = function (tag) {
+    if (!tag) return "";
+    const name = shopBranchNamesMap()[tag];
+    return name || tag;
+  };
+  globalThis.shopBranchCrestId = function (tag) {
+    if (!tag) return "";
+    if (typeof shopCatalog !== "undefined" && shopCatalog && shopCatalog.branchCrests && shopCatalog.branchCrests[tag]) {
+      return shopCatalog.branchCrests[tag];
+    }
+    if (typeof shopCatalog === "undefined" || !shopCatalog) return "";
+    const branches = shopCatalog.crestBranches || {};
+    for (const crest of (shopCatalog.crestOrder || Object.keys(branches))) {
+      if ((branches[crest] || []).includes(tag)) return crest;
+    }
+    return "";
+  };
+  globalThis.shopRuneBranchTag = function (keyOrRune) {
+    if (keyOrRune === undefined || keyOrRune === null) return "";
+    if (typeof keyOrRune === "string") {
+      const meta = typeof shopCatalog !== "undefined" && shopCatalog && shopCatalog.runes && shopCatalog.runes[keyOrRune];
+      if (meta) return String(meta.branch || "");
+      if (typeof data !== "undefined" && data && data[0]) {
+        const guide = data[0].find(row => row && row.k === keyOrRune);
+        if (guide) return String(guide.branch || "");
+      }
+      return "";
+    }
+    if (keyOrRune.branch !== undefined) return String(keyOrRune.branch || "");
+    return shopRuneBranchTag(keyOrRune.key || keyOrRune.k || "");
+  };
+  globalThis.shopRuneBranchName = function (keyOrRune) {
+    return shopBranchName(shopRuneBranchTag(keyOrRune));
+  };
+  globalThis.shopRuneIsEngraving = function (key) {
+    const meta = typeof shopCatalog !== "undefined" && shopCatalog && shopCatalog.runes && shopCatalog.runes[key];
+    if (!meta) return false;
+    if (meta.type) return meta.type === "multiplier";
+    return meta.g === "倍率符文";
+  };
+  globalThis.shopBranchInfoFromKeys = function (keys) {
+    const counts = {}, order = [], crests = {};
+    for (const key of keys || []) {
+      const tag = shopRuneBranchTag(key);
+      if (!tag) continue;
+      if (!Object.prototype.hasOwnProperty.call(counts, tag)) order.push(tag);
+      counts[tag] = (counts[tag] || 0) + 1;
+    }
+    const branches = (typeof shopCatalog !== "undefined" && shopCatalog && shopCatalog.crestBranches) || {};
+    const crestOrder = (typeof shopCatalog !== "undefined" && shopCatalog && shopCatalog.crestOrder) || Object.keys(branches);
+    for (const crest of crestOrder) {
+      const tags = branches[crest] || [];
+      if (!tags.length) continue;
+      let active = tags[0] || "", top = 0;
+      for (const tag of order) {
+        if (!tags.includes(tag)) continue;
+        const n = counts[tag] || 0;
+        if (n > top) { top = n; active = tag; }
+      }
+      const own = {};
+      for (const tag of tags) own[tag] = counts[tag] || 0;
+      crests[crest] = {active, counts: own};
+    }
+    return {counts, order, crests};
+  };
+  globalThis.shopGearBranchInfo = function (gears) {
+    const socketKeys = [], engravedKeys = [];
+    for (const gear of gears || []) {
+      if (!gear) continue;
+      for (const entry of gear.sockets || []) {
+        let key = "";
+        if (entry && typeof entry === "object") key = entry.key ? String(entry.key) : "";
+        else if (entry && typeof shopRuneByUid === "function") {
+          const rune = shopRuneByUid(Number(entry));
+          if (rune) key = rune.key || "";
+        }
+        if (!key) continue;
+        if (shopRuneIsEngraving(key)) engravedKeys.push(key);
+        else socketKeys.push(key);
+      }
+      for (const entry of gear.engraved || []) {
+        const key = typeof entry === "string" ? entry : (entry && (entry.key || entry.k));
+        if (key) engravedKeys.push(String(key));
+      }
+    }
+    return shopBranchInfoFromKeys(socketKeys.concat(engravedKeys));
+  };
+}
+
 function shopPerfectCatalog() {
   return shopCatalog && typeof shopCatalog === "object" ? shopCatalog : null;
 }
@@ -34,6 +145,11 @@ function shopPerfectIsArtifact(gear) {
   const catalog = shopPerfectCatalog();
   return !!(gear && catalog && catalog.artifacts && catalog.artifacts[gear.base]);
 }
+function shopPerfectIsUncapped(gear) {
+  if (shopPerfectIsArtifact(gear)) return true;
+  const item = shopPerfectItem(gear && gear.base) || {};
+  return !!(item.hidden || item.legend);
+}
 function shopPerfectSetInfo(id) {
   const catalog = shopPerfectCatalog();
   return id && catalog && catalog.sets ? catalog.sets[id] : null;
@@ -44,7 +160,7 @@ function shopPerfectSetAllowed(id, slot) {
 }
 function shopPerfectEnhanceCap(gear) {
   const spire = shopPerfectSpire();
-  if (shopPerfectIsArtifact(gear)) {
+  if (shopPerfectIsUncapped(gear)) {
     const catalog = shopPerfectCatalog();
     return shopPerfectNum(catalog && catalog.gearExtras && catalog.gearExtras.enhance && catalog.gearExtras.enhance.top, 999);
   }
@@ -57,7 +173,7 @@ function shopPerfectEnhanceCap(gear) {
 }
 function shopPerfectRuleVersion() {
   const catalog = shopPerfectCatalog();
-  return (catalog && catalog.version) || "1.2.1";
+  return (catalog && catalog.version) || "1.2.2";
 }
 function shopPerfectWingRules() {
   const rules = shopPerfectSpire().wingRules;
@@ -368,15 +484,22 @@ function shopPerfectRuneCrests(rune) {
   }
   return out;
 }
-function shopPerfectBranchCounts(state) {
-  const counts = {};
+function shopPerfectBranchInfo(state) {
+  const socketKeys = [], engravedKeys = [];
   for (const gear of (state && state.gear) || []) {
     for (const rune of gear.runes || []) {
-      const base = shopPerfectRuneBase(rune.key);
-      if (base && base.branch) counts[base.branch] = (counts[base.branch] || 0) + 1;
+      const key = String((rune && rune.key) || "");
+      if (!key) continue;
+      if (shopRuneIsEngraving(key)) engravedKeys.push(key);
+      else socketKeys.push(key);
     }
   }
-  return counts;
+  /* GameState.worn_keys = socketed keys in slot/socket order, then engraved
+   * (multiplier) keys.  Keep that order for branch ties. */
+  return shopBranchInfoFromKeys(socketKeys.concat(engravedKeys));
+}
+function shopPerfectBranchCounts(state) {
+  return shopPerfectBranchInfo(state).counts;
 }
 function shopPerfectRuneLevels(state) {
   const spire = shopPerfectSpire();
@@ -678,7 +801,8 @@ function shopPerfectCalc(state) {
   const allowVariants = !!state.allowVariants;
   const allowLegends = !!state.allowLegends;
   const crestCounts = {};
-  const branchCounts = shopPerfectBranchCounts(state);
+  const branchInfo = shopPerfectBranchInfo(state);
+  const branchCounts = branchInfo.counts;
   const sums = {};
   const fm = {};
   const counts = {};
@@ -794,7 +918,7 @@ function shopPerfectCalc(state) {
       if (!apex) {
         error(item.n + " 的 Apex 不存在：" + gear.apex);
       } else {
-        if (!relaxed && Array.isArray(apex.slots) && apex.slots.length && !apex.slots.includes(item.slot)) {
+        if (!relaxed && Array.isArray(apex.slots) && !apex.slots.includes(item.slot)) {
           error("Apex " + gear.apex + " 不能用于" + item.slot);
         }
         if (!relaxed && item.slot === "weapon" && apex.only) {
@@ -802,7 +926,7 @@ function shopPerfectCalc(state) {
           if (apex.only === "ranged" && !ranged) error("Apex " + gear.apex + " 需要远程武器。");
           if (apex.only === "melee" && ranged) error("Apex " + gear.apex + " 需要近战武器。");
         }
-        if (enhance < shopPerfectNum(spire.apexMinEnhance, 4)) error(item.n + " 的 Apex 需要 +" + shopPerfectNum(spire.apexMinEnhance, 4) + " 强化。");
+        if (enhance < shopPerfectNum(spire.apexMinEnhance, 10)) error(item.n + " 的 Apex 需要 +" + shopPerfectNum(spire.apexMinEnhance, 10) + " 强化。");
         addAffix(gear.apex, shopPerfectNum(apex.min, 1));
       }
     }
@@ -913,7 +1037,7 @@ function shopPerfectCalc(state) {
       shopPerfectNum(sums.crit_damage, 0) +
       shopPerfectNum(fm.crit_damage, 0) +
       100 * addAffixCount("apex_crit") +
-      (shopPerfectNum(crestCounts.brutal, 0) >= 4 ? 40 : 0) + setBonus.crit_damage;
+      (shopPerfectNum(crestCounts.brutal, 0) >= 4 ? 50 : 0) + setBonus.crit_damage;
     const damage = shopPerfectNum(baseTotal.damage, 0) *
       (1 + damagePct / 100) *
       (1 + shopPerfectNum(sums.apex_fury, 0) / 100) *
@@ -938,7 +1062,7 @@ function shopPerfectCalc(state) {
       shopPerfectNum(sums.damage_taken_pct, 0) +
       shopPerfectNum(fm.damage_taken_pct, 0) +
       shopPerfectNum(charPassive.damage_taken, 0);
-    if (weaponSlot === "melee") damageTaken += shopPerfectNum(spire.meleeDamageTaken, -10);
+    if (weaponSlot === "melee") damageTaken += shopPerfectNum(spire.meleeDamageTaken, -30);
     const rawDamageTaken = damageTaken;
     damageTaken = Math.max(-shopPerfectNum(spire.maxDamageReduction, 40), damageTaken);
     const critFactor = 1 + Math.min(100, Math.max(0, critChance)) / 100 *
@@ -1028,12 +1152,8 @@ function shopPerfectCalc(state) {
     if (count > 6) result.warnings.push(shopPerfectCrestName(crest) + " 计数 " + count + " 超过 6 件上限，超出部分无效。");
     if ((crestCounts[crest] || 0) >= 4) {
       const tags = (catalog.crestBranches && catalog.crestBranches[crest]) || [];
-      let active = tags[0] || "";
-      let top = 0;
-      for (const tag of tags) {
-        const n = shopPerfectNum(branchCounts[tag], 0);
-        if (n > top) { top = n; active = tag; }
-      }
+      const crestBranchInfo = branchInfo.crests[crest];
+      const active = (crestBranchInfo && crestBranchInfo.active) || tags[0] || "";
       if (active) {
         branches[crest] = {tag: active, n: shopPerfectBranchName(crest, active), text: shopPerfectBranchEffect(crest, active)};
       }

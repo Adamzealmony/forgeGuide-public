@@ -73,10 +73,10 @@ function shopBdKitsHtml() {
   const saved = Array.isArray(shopSave.spire.kits) ? shopSave.spire.kits : [];
   const slots = ['weapon', 'head', 'body', 'boots', 'wings'];
   const slotName = {weapon: '武器', head: '头盔', body: '护甲', boots: '靴子', wings: '尾翼'};
-  let html = '<div class="shopCard" id="shopBdKits"><div class="row"><strong>镶嵌台 · 三套一键配装（1.2.1）</strong>' +
+  let html = '<div class="shopCard" id="shopBdKits"><div class="row"><strong>镶嵌台 · 三套一键配装（1.2.1 起）</strong>' +
     '<span class="hint">来自 [spire] kits；只读展示，切换只改当前 BD 草稿，仍需预览确认后才会写入</span></div>';
   if (!saved.length) {
-    return html + '<div class="hint">这份旧存档还没有 kits 字段。进入 1.2.1 游戏并在镶嵌台保存配装后，这里会显示最多 3 套；其它页签写入不会改动它。</div></div>';
+    return html + '<div class="hint">这份旧存档还没有 kits 字段。进入 1.2.1 或更新版本的游戏并在镶嵌台保存配装后，这里会显示最多 3 套；其它页签写入不会改动它。</div></div>';
   }
   html += '<div class="shopKitsGrid">';
   for (let i = 0; i < 3; i++) {

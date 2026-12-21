@@ -705,11 +705,11 @@ body.shopOpen{overflow:hidden}
 
 <div id=shop hidden><div id=shopHead><strong>高塔工坊</strong><div id=shopTabs></div><span id=shopState></span><button id=shopBackup data-tip-title="备份存档" data-tip="立即生成一份当前存档的手动备份。备份不依赖写入权限，游戏运行时也可以备份；退出游戏后再备份一次更稳妥。">备份存档</button><button id=shopRefresh>刷新</button><button id=shopClose>关闭</button></div><div id=shopNotice></div><div id=shopBody></div></div>
 <div id=patchNotes hidden role=dialog aria-modal=true aria-label="1.1.2 新机制"><div class="patchCard"><header><h1>GEARSMITH 1.1.2 · 新机制与工坊编辑说明</h1><button onclick="document.getElementById('patchNotes').hidden=true">关闭</button></header>
-<p>这份说明对应 <b>1.1.2</b>。上方图鉴和工坊继续保留 1.2.0 的「神器」「尾翼」「魔仆」「刻纹盘」「套装」等页面；<b>1.2.1 新增</b>：四阶起 10% 鉴定概率的首领魔仆（巫妖王、灵火骨龙、熔岩领主、钟楼魔王）、4 枚新符文（拖步弹、抵近震退、退身冰圈、钉地连射 1265 枚）、可强化至 +20 的尾翼、刻纹盘无尽节点 40 级上限（20 级后半收益）、三套镶嵌台配装 <code>[spire] kits</code>、最近 5 局 <code>[history] builds</code>、塔内背包升级 <code>ws_spire_bag</code>、塔门钥石 <code>legacy.spire_card</code> 和进化装备的双特性 <code>evo.strong</code>。<b>写入存档前建议完全退出游戏</b>；游戏运行中也可生成“游戏内恢复备份”，工坊不会自动关闭游戏或删除爬塔检查点。</p>
+<p>这份说明对应 <b>1.1.2</b>。上方图鉴和工坊继续保留 1.2.0 的「神器」「尾翼」「魔仆」「刻纹盘」「套装」等页面；<b>1.2.1 新增</b>：四阶起 10% 鉴定概率的首领魔仆（巫妖王、灵火骨龙、熔岩领主、钟楼魔王）、4 枚新符文（拖步弹、抵近震退、退身冰圈、钉地连射 1265 枚）、可强化至 +20 的尾翼、刻纹盘无尽节点 40 级上限（20 级后半收益）、三套镶嵌台配装 <code>[spire] kits</code>、最近 5 局 <code>[history] builds</code>、塔内背包升级 <code>ws_spire_bag</code>、塔门钥石 <code>legacy.spire_card</code> 和进化装备的双特性 <code>evo.strong</code>。<b>1.2.2 新增</b>：刻纹盘价格改版与 <code>price_v=2</code> 退款、每日悬赏 <code>spire.daily</code>、离线挂机 <code>spire.idle</code>、交易市场 <code>spire.market</code>；旧 <code>apex_element</code> / <code>element_level</code> 从常规词条池退役并按 <code>LEVEL_AFFIX_STANDINS</code> 转换。刻纹点上限公式未变（仍按 <code>best_floor</code> 增长）。<b>写入存档前建议完全退出游戏</b>；游戏运行中也可生成“游戏内恢复备份”，工坊不会自动关闭游戏或删除爬塔检查点。</p>
 <h2>难度与图鉴</h2><ul><li>1.2.0 的难度是四档索引：<code>0 学徒 / 1 熟手 / 2 噩梦 / 3 地狱</code>；存在 <code>tier_pick</code> / <code>tier_open</code> 时游戏会忽略旧的 <code>difficulty</code> / <code>difficulty_open</code>。工坊会同步写旧镜像，并要求当前难度不高于已开放难度。</li><li>图鉴最高难度写 <code>codex.best_clear</code>（<code>-1</code> 表示未通关，0-3 对应四档），同时同步旧的 <code>best_tier</code>（-1/0/1/3/4）。</li><li>进行中的一局会把难度抄进 <code>spire_run.cfg</code>；改存档难度只影响下一局与界面。</li></ul>
-<h2>强化上限、开孔与破损</h2><ul><li>强化上限按品质：普通 +10、精良 +10、稀有 +15、史诗 +20、传说 +30；可载入的 19 把神器底材无上限（用 <code>999</code> 作为哨兵）；1.2.1 起尾翼按史诗档可强化到 +20，但强化不产生随机词条。</li><li>开孔上限：普通/套装装备 3 孔、神器 5 孔、尾翼 0 孔。存档里的 <code>holes</code> 是“已开孔位”，<code>broken</code> 是“破损孔位”，有效可开数为上限减破损；不要在存档写 <code>burst</code>（瞬态）。</li><li>强化不再赠送符文孔；<code>sockets</code> 长度必须等于已开孔数，未镶为 0。工坊新建装备按当前上限校验并写入 <code>holes</code>。</li></ul>
-<h2>六派套装 · 模具 · 神器</h2><ul><li>六套：血月角斗士、晶窟夜翼、牛头人、火蜥蜴、影骑、血裔；每套 4 件（头/甲/靴/尾翼），2/3/4 件分三档。存档在 gear 顶层写 <code>set</code>（仅头甲靴尾翼），材料在 <code>spire.mats</code>（每次套装锻造耗 5 个）。</li><li>1.2.0 的“五档模具”是 <code>spire.casts</code>：<code>fine/rare/epic/dark</code> 固定品质保底，<code>relic:&lt;神器&gt;</code> 为神器模具，<code>bit:&lt;神器&gt;</code> 为神器模具残片（10 合 1）。旧的 <code>spire.molds</code> 是 1.1.6 的槽位模具，1.2.0 已停用，仅保留旧档与材料编辑。</li><li>神器没有独立的 <code>artifact</code> 字段：它就是 <code>base</code> 为 19 个隐藏武器之一的普通 gear，<code>slot=weapon</code>，强化上限无上限、5 孔。装备工坊的「显示神器底材」可新建/克隆。</li></ul>
-<h2>蚀刻板（刻纹盘）</h2><ul><li><code>[spire] talents</code> 只有 <code>owned / plan / plans / repeat</code>：<code>owned</code> 是永久解锁的“节点 → 已付碎片”，<code>plans</code> 是三个方案各自的点亮集合，<code>plan</code> 是当前方案 0-2，<code>repeat</code> 只记录 4 个无尽节点的等级 1-40（1.2.1：1–20 级满收益，21–40 级每级半收益）。</li><li>每方案必须从 <code>origin</code> 沿 <code>links</code> 连通；最多点亮 2 个誓约（key）。刻纹点上限 = <code>3 + min(best_floor,100)//2 + max(0,best_floor-100)//10</code>，当前最高层 2020 时为 245。</li><li>「刻纹盘」页点击「点亮」会像游戏内一样补齐最短连通路径；「熄灭」连同断连节点一起移除，已付碎片不返还。写档时可勾选“按正常购买扣碎片”。</li></ul>
+<h2>强化上限、开孔与破损</h2><ul><li>强化上限：普通装备按品质 +10/+10/+15/+20/+30；带 <code>legend</code> 的传说装备与可载入的 19 把神器底材无上限（用 <code>999</code> 作为哨兵）；1.2.1 起尾翼按史诗档可强化到 +20，但强化不产生随机词条。</li><li>开孔上限：普通/套装装备 3 孔、神器 5 孔、尾翼 0 孔。存档里的 <code>holes</code> 是“已开孔位”，<code>broken</code> 是“破损孔位”，有效可开数为上限减破损；不要在存档写 <code>burst</code>（瞬态）。</li><li>强化不再赠送符文孔；<code>sockets</code> 长度必须等于已开孔数，未镶为 0。工坊新建装备按当前上限校验并写入 <code>holes</code>。</li></ul>
+<h2>六派套装 · 模具 · 神器</h2><ul><li>六套：血月角斗士、晶窟夜翼、牛角军团重铠、火蜥炉卫、影骑、血裔夜宴；每套 4 件（头/甲/靴/尾翼），2/3/4 件分三档。存档在 gear 顶层写 <code>set</code>（仅头甲靴尾翼），材料在 <code>spire.mats</code>（每次套装锻造耗 5 个）。</li><li>1.2.0 的“五档模具”是 <code>spire.casts</code>：<code>fine/rare/epic/dark</code> 固定品质保底，<code>relic:&lt;神器&gt;</code> 为神器模具，<code>bit:&lt;神器&gt;</code> 为神器模具残片（10 合 1）。旧的 <code>spire.molds</code> 是 1.1.6 的槽位模具，1.2.0 已停用，仅保留旧档与材料编辑。</li><li>神器没有独立的 <code>artifact</code> 字段：它就是 <code>base</code> 为 19 个隐藏武器之一的普通 gear，<code>slot=weapon</code>，强化上限无上限、5 孔。装备工坊的「显示神器底材」可新建/克隆。</li></ul>
+<h2>蚀刻板（刻纹盘）</h2><ul><li><code>[spire] talents</code> 有 <code>owned / plan / plans / repeat</code>，1.2.2 起另带 <code>price_v=2</code>：<code>owned</code> 是永久解锁的“节点 → 已付碎片”，<code>plans</code> 是三个方案各自的点亮集合，<code>plan</code> 是当前方案 0-2，<code>repeat</code> 只记录 4 个无尽节点的等级 1-40（1.2.1 起：1–20 级满收益，21–40 级每级半收益）。</li><li>每方案必须从 <code>origin</code> 沿 <code>links</code> 连通；最多点亮 2 个誓约（key）。刻纹点上限 = <code>3 + min(best_floor,100)//2 + max(0,best_floor-100)//10</code>，随最高层动态变化（2020 层→245，2110–2119 层→254，当前存档 5310 层→574）；1.2.2 没有取消这条公式。</li><li>1.2.2 改了价格体系（<code>PRICE</code> 40/40/160/400/1600、<code>ENDLESS_PRICE=400</code>、<code>ENDLESS_STEP=1.08</code>）；旧存档加载时游戏按 <code>price_v=2</code> 退还差价，工坊原样保留该字段。</li><li>「刻纹盘」页点击「点亮」会像游戏内一样补齐最短连通路径；「熄灭」连同断连节点一起移除，已付碎片不返还。写档时可勾选“按正常购买扣碎片”。</li></ul>
 <h2>灾厄魔仆（Banethralls）</h2><ul><li>魔仆 9 个字段：<code>uid / kind / grade / atk / speed / growth / temper / level / sockets</code>；<code>grade</code> 0-4 对应一至五阶，<code>level</code> 0-20；强化只加等级，不自动改 atk/speed/growth。</li><li><b>1.2.1 首领魔仆</b>：巫妖王、灵火骨龙、熔岩领主、钟楼魔王。四阶（<code>grade≥3</code>）鉴定时先以 10% 概率落入首领池；首领从四阶起每 10 秒自动施放天生绝招，不占符文孔。低阶首领不是正常产物，工坊校验会拒绝。</li><li>符文 3 个字段：<code>uid / id / grade</code>（0-2）。<code>twin / giant / possess / feast</code> 仅传说（grade=2）；同一魔仆内不能镶两枚同 id 符文，同一符文 uid 全局只能装一次。</li><li><code>thrall_uid</code> 是魔仆与魔仆符文的共享分配器；<code>thrall_active</code> 必须指向一只存在的魔仆；<code>thrall_gift</code> 是“50 层保底魔核是否已领”的布尔。工坊直接写最终状态，绕过鉴定/强化/镶嵌概率。</li></ul>
 <h2>工坊起始 · 学派池 · Legacy 升级 · 材料</h2><ul><li>起始选择：<code>'' / gold / socket / rune:&lt;符文 key&gt;</code>，需先在 Legacy 解锁对应 <code>start_gold/start_socket/start_rune</code>；符文文件夹最多 12 夹、每夹 120 枚且不重复，<code>folder_on</code> 只是当前显示页。</li><li>学派池：<code>schools.pinned / banned</code> 的元素是 47 个纹章 id（不是中文名）；置顶槽位 0-2、禁用槽位 0-3，两者互斥。越界项会被游戏移到 parked 列表。</li><li>Legacy 升级：<code>legacy.ranks</code> 上限随键不同（通用、工坊、起始、武器线）。<code>bag</code> 是随身/场外背包（每级 +2 格）；1.2.1 的塔内战斗背包改用 <code>ws_spire_bag</code>（30 格起，每级 +4 格，用碎片继续升级）。工坊会按已知上限校验。</li><li>材料：石头 <code>blaze/fang/scale_0..2</code>；旧模具 <code>slot:tier</code>（tier≥2）；套装材料 <code>spire.mats</code>；宝物 <code>spire.treasures</code>（6 种）；模具/残片 <code>spire.casts</code>；自动分解、携带栏位与已携带装备也都在「养成」页。</li></ul>
 <h2>角色外观 · 灰烬王座 · 护符</h2><ul><li><b>角色外观</b>写 <code>[feats] looks</code>：当前角色、已解锁角色 <code>characters</code>、服装、武器皮肤、据点装饰、已拥有外观与 <code>show_gear</code>。13 个官方角色默认开放；<b>幽火亡魂</b>原版由高塔排行榜前 5 奖励解锁；<b>红衣铸匠</b>由 Steam 支持者 DLC 权益决定，存档编辑不能伪造；其余（齐天大马猴等）可按已解锁列表处理。</li><li><b>灰烬王座</b>：<code>open</code> 0-5、<code>on</code>、<code>step</code> 1-5、<code>best_stars</code>（-1 未通关）、<code>best_step</code>；<code>throne_top = max(open, 1 if hell_cleared else 0)</code>。开启出战时游戏会把难度设为地狱；本工具保存 <code>on=true</code> 时也同步把当前难度切到地狱（要求地狱已开放），并校验当前阶不超过已开放阶数。 <code>trophy</code> 保留原值、不编辑。</li><li><b>护符</b>：<code>charms.open</code> 12 个 id 可在「王座」页勾选记录；但 1.2.0 所有护符 unlock=0，当前不改变战斗效果。</li></ul>
@@ -724,7 +724,87 @@ let tab=0,only=false,level=0,active,rows=[],favorites=new Set(),trail=[]
 try{favorites=new Set(JSON.parse(localStorage.forgeFavorites||'[]'))}catch{}
 const norm=x=>x.toLowerCase().replace(/[ _-]/g,''),uid=o=>o.tab+':'+o.k
 const crestName=id=>((data[4]||[]).find(c=>c.k===id)||{}).n||id
-data.forEach((group,i)=>group.forEach(o=>{o.tab=i;o.idx=norm([o.n,o.k,o.vol,o.g,o.d,o.c,o.extra,o.type,o.trait,o.statsText,o.legendText,...(o.a||[]),...(o.crests||[]),...(o.crests||[]).map(crestName)].join('|'))}))
+let guideBranchCache={key:'',value:null}
+function guideBranchDisplayName(tag){
+ if(!tag)return ''
+ if(shopCatalog&&shopCatalog.branchNames&&shopCatalog.branchNames[tag])return shopCatalog.branchNames[tag]
+ if(typeof shopBranchName==='function')return shopBranchName(tag)
+ const entry=(data[4]||[]).find(c=>c.k===tag)
+ return (entry&&entry.n)||tag
+}
+function guideBranchTagsFor(crest){
+ return (shopCatalog&&shopCatalog.crestBranches&&shopCatalog.crestBranches[crest])||[]
+}
+function guideCrestName(id){return (typeof shopCrestName==='function'?shopCrestName(id):crestName(id))||id}
+function guideBranchContext(){
+ if(typeof shopSave==='undefined'||!shopSave||!shopSave.ok||typeof shopGearBranchInfo!=='function')return null
+ const key=String(shopSave.sha256||'')+'|'+String(shopSave.mtimeNs||'')+'|'+String((shopCatalog&&shopCatalog.version)||'')
+ if(guideBranchCache.key===key)return guideBranchCache.value
+ try{
+  const gears=shopLoadoutGearListAll()
+  const counts=typeof shopBdCrestCounts==='function'?shopBdCrestCounts(gears):shopGearCrestCounts(gears)
+  const branch=shopGearBranchInfo(gears)
+  guideBranchCache={key,value:{counts,branch}}
+  return guideBranchCache.value
+ }catch(e){return null}
+}
+function guideBranchCountsText(crest,info){
+ return guideBranchTagsFor(crest).map(tag=>guideBranchDisplayName(tag)+' '+((info&&info.counts&&info.counts[tag])||0)).join(' · ')
+}
+function guideCrestListNote(o,ctx){
+ const count=ctx?(ctx.counts[o.k]||0):0, tags=guideBranchTagsFor(o.k)
+ if(!ctx||!tags.length)return ''
+ const info=ctx.branch.crests&&ctx.branch.crests[o.k]; if(!info)return ''
+ if(count>=4)return ' · 当前分支 '+guideBranchDisplayName(info.active)
+ const next=(o.tiers||[]).find(t=>count<Number(t.tier))
+ return ' · '+count+' 件'+(next?'（'+next.tier+' 档差 '+(Number(next.tier)-count)+' 枚）':'')
+}
+function guideCrestTierHtml(o,t,ctx){
+ const n=Number(t.tier)
+ let html='<h2>'+n+' 件</h2>'
+ if(!Array.isArray(t.branches)||!t.branches.length)return html+'<p>'+esc(t.text||'')+'</p>'
+ const tags=guideBranchTagsFor(o.k), info=ctx&&ctx.branch.crests?ctx.branch.crests[o.k]:null
+ const count=ctx?(ctx.counts[o.k]||0):0
+ const activeTag=info&&info.active?info.active:(tags[0]||'')
+ const activeIndex=Math.max(0,tags.indexOf(activeTag))
+ const activeBranch=t.branches[activeIndex]||t.branches[0]||{n:guideBranchDisplayName(activeTag),t:''}
+ const activeName=activeBranch.n||guideBranchDisplayName(activeTag)
+ if(ctx){
+  if(count>=n)html+='<p><mark>当前生效分支：'+esc(activeName)+'</mark> <span class=hint>已凑齐 '+count+' 枚</span></p>'
+  else html+='<p><mark>'+n+' 件还差 '+(n-count)+' 枚</mark> <span class=hint>按当前已佩戴符文的分支计数，凑齐后生效：'+esc(activeName)+'</span></p>'
+  html+='<p class=hint>分支符文计数：'+esc(guideBranchCountsText(o.k,info))+'</p>'
+ }else{
+  html+='<p class=hint>当前未读取存档，无法判定哪一个分支正在生效；未佩戴该纹章分支符文时游戏使用默认分支。</p>'
+ }
+ for(let i=0;i<t.branches.length;i++){
+  const b=t.branches[i], tag=tags[i]||'', isActive=!!ctx&&tag===activeTag
+  let extra=''
+  if(isActive)extra=' <span class=hint>'+(count>=n?'当前生效':'按当前计数凑齐后生效')+'</span>'
+  else if(ctx&&info&&tag){
+   const need=Math.max(1,(info.counts[activeTag]||0)-(info.counts[tag]||0)+1)
+   extra=' <span class=hint>再 '+need+' 枚'+esc(b.n)+'符文可切换</span>'
+  }else if(!ctx&&b.default)extra=' <span class=hint>默认</span>'
+  html+='<p'+(isActive?' class="branchOn"':'')+'>'+(isActive?'<mark>':'')+esc(b.n)+(b.default?' · 默认':'')+(isActive?'</mark>':'')+' '+esc(b.t)+extra+'</p>'
+ }
+ return html
+}
+function guideComboProgressHtml(o){
+ if(typeof shopComboReq!=='function')return ''
+ const req=shopComboReq(o), ctx=guideBranchContext()
+ if(!ctx)return '<h2>当前进度</h2><p class=hint>读取当前存档后可显示条件进度与实际走的分支。</p>'
+ let missing=0, rows=''
+ for(const id of Object.keys(req)){
+  const need=Number(req[id])||0, have=ctx.counts[id]||0, gap=Math.max(0,need-have)
+  missing+=gap
+  const info=ctx.branch.crests&&ctx.branch.crests[id], tags=guideBranchTagsFor(id)
+  let branch=''
+  if(info&&tags.length&&need>=4)branch=' · 按当前符文计数'+(have>=4?'当前':'凑齐后')+'生效：'+guideBranchDisplayName(info.active)
+  rows+='<p>'+esc(guideCrestName(id))+' ×'+need+'：当前 '+(have>=need?need:have)+'/'+need+
+   (gap?' <mark>差 '+gap+' 枚</mark>':' ✓ 已满足')+esc(branch)+'</p>'
+ }
+ return '<h2>当前进度</h2>'+rows+'<p class=hint>'+(missing?'还差 '+missing+' 枚。':'已满足条件。')+'</p>'
+}
+data.forEach((group,i)=>group.forEach(o=>{o.tab=i;o.idx=norm([o.n,o.k,o.vol,o.g,o.d,o.c,o.extra,o.type,o.trait,o.statsText,o.legendText,o.branch,o.branchName,...(o.a||[]),...(o.crests||[]),...(o.crests||[]).map(crestName)].join('|'))}))
 const crest=el('crest')
 function fgImeComposing(e){return !!(e&&(e.isComposing||e.keyCode===229))}
 let source='2026-12-14 存档快照'
@@ -750,7 +830,8 @@ function render(key){
  if(q.value){const score=o=>o.n===q.value||o.k===q.value?0:o.n.startsWith(q.value)?1:o.n.includes(q.value)?2:3;rows.sort((a,b)=>score(a)-score(b))}
  el('count').textContent=labels[tab]+'　'+rows.length+' / '+data[tab].length+(tab===3?'　已探索 '+data[3].filter(o=>o.g==='已探索').length:'')+(only?'　仅收藏':'')
  el('fav').className=only?'on':'';el('fav').textContent=(only?'★':'☆')+' 收藏 '+favorites.size
- list.innerHTML=rows.map((o,i)=>'<button class="'+(tab===3&&o.g==='已探索'?'seen':'')+'" onclick="choose('+i+',true)"><span class=row>'+esc(o.n)+'<i>'+(favorites.has(uid(o))?'★':'')+'</i></span><small>'+esc(tab===3?o.g+' · '+o.c:tab===2?o.c:[o.g,o.type,...o.a].filter(Boolean).join(' · '))+'</small>'+(((tab===1||tab===5||tab===6||tab===7||tab===10||tab===11)&&o.statsText&&o.statsText!=='—')?'<small>基础属性：'+esc(o.statsText)+'</small>':'')+((tab===3||tab>=5)?'<small class=effect>'+esc(o.d)+'</small>':'')+'</button>').join('')||'<div class=empty>没有匹配的条目。试试重置筛选。</div>'
+ const bctx=guideBranchContext()
+ list.innerHTML=rows.map((o,i)=>'<button class="'+(tab===3&&o.g==='已探索'?'seen':'')+'" onclick="choose('+i+',true)"><span class=row>'+esc(o.n)+'<i>'+(favorites.has(uid(o))?'★':'')+'</i></span><small>'+esc(tab===3?o.g+' · '+o.c:tab===4?o.g+' · '+o.c+guideCrestListNote(o,bctx):tab===2?o.c:[o.g,o.type,...o.a,o.branchName?'分支 '+o.branchName:''].filter(Boolean).join(' · '))+'</small>'+(((tab===1||tab===5||tab===6||tab===7||tab===10||tab===11)&&o.statsText&&o.statsText!=='—')?'<small>基础属性：'+esc(o.statsText)+'</small>':'')+((tab===3||tab>=5)?'<small class=effect>'+esc(o.d)+'</small>':'')+'</button>').join('')||'<div class=empty>没有匹配的条目。试试重置筛选。</div>'
  list.scrollTop=0;active=null
  if(rows.length)choose(Math.max(0,rows.findIndex(o=>o.k===key)),!!key)
  else info.innerHTML='<p class=empty>可以切换分类，或减少搜索词。</p>'
@@ -769,15 +850,19 @@ function show(){
  if(!tab){
  html+='<h2>等级对照</h2><div class=levels>'+o.v.map((v,i)=>'<button class="'+(i===level?'on':'')+'" onclick="level='+i+';show()">Lv.'+(i+1)+(o.d.includes('{0}')?'　'+v:'')+'</button>').join('')+'</div>'+sec('符文效果',esc(o.d).replaceAll('{0}','<mark>'+o.v[level]+'</mark>'))+sec('图鉴开放条件',o.c)
  if(!o.d.includes('{0}'))html+='<p class=hint>游戏说明未列出随等级变化的数值。</p>'
+ const gbn=o.branchName||(o.branch?guideBranchDisplayName(o.branch):'')
+ if(gbn)html+='<h2>符文分支</h2><p><mark>'+esc(gbn)+'</mark>'+(o.branchCrest?' · 计入'+esc(crestName(o.branchCrest))+'的 4/6 件分支':'')+'</p><p class=hint>这是该符文固定提供的分支计数，不是已选中的纹章分支。4/6 件实际走哪条分支，由全身已镶/刻印符文的分支计数决定：最高者生效，同票取佩戴顺序先遇到者，没有分支符文用默认分支。</p>'
+ else html+='<h2>符文分支</h2><p class=hint>此符文不带符文分支，不计入纹章 4/6 件的分支选择。</p>'
  }else if(tab===1){
  if(o.statsText&&o.statsText!=='—')html+=sec('基础属性',esc(o.statsText));
  html+=sec('传说效果',esc(o.d))+(o.trait?sec('基础特性',esc(o.trait)):'')+sec('图鉴与获取',o.c)
  if(o.line)html+=sec('传说开局',o.ok?'可以。出征中拾取后，在对应武器线花 3 余烬解锁传说节点。':'不计入这条武器线的传说开局。')+link(2,o.line)
  }else if(tab===3){
  const f=o.record||(o.g==='已探索'?{run:13,count:1}:null)
- html+=sec('激活条件 · 同时满足',o.c.split(' + ').map(t=>'<mark>'+esc(t)+'</mark>').join(' ＋ '))+sec('共鸣效果',esc(o.d))+sec('探索记录',f?'已探索 · 首次出征第 '+Number(f.run)+' 局 · 累计 '+Number(f.count)+' 局':'未探索')+'<p class=hint>'+source+'。仅预览，不会解锁图鉴。</p><h2>查找对应纹章的符文</h2>'+o.a.map((x,i)=>'<button class=link onclick="related('+i+')">'+esc(x)+' ↗</button>').join('')
+ html+=sec('激活条件 · 同时满足',o.c.split(' + ').map(t=>'<mark>'+esc(t)+'</mark>').join(' ＋ '))+sec('共鸣效果',esc(o.d))+guideComboProgressHtml(o)+sec('探索记录',f?'已探索 · 首次出征第 '+Number(f.run)+' 局 · 累计 '+Number(f.count)+' 局':'未探索')+'<p class=hint>'+source+'。仅预览，不会解锁图鉴。</p><h2>查找对应纹章的符文</h2>'+o.a.map((x,i)=>'<button class=link onclick="related('+i+')">'+esc(x)+' ↗</button>').join('')
  }else if(tab===4){
- html+='<h2>2/4/6 件效果</h2>'+o.tiers.map(t=>'<h2>'+t.tier+' 件</h2>'+(t.branches?t.branches.map(b=>'<p><mark>'+esc(b.n)+(b.default?' · 默认':'')+'</mark> '+esc(b.t)+'</p>').join(''):'<p>'+esc(t.text)+'</p>')).join('')+'<p class=hint>2 件效果固定；4/6 件效果按分支生效，标“默认”的是默认分支。游戏内会按当前分支高亮。</p>'+
+ const bctx=guideBranchContext()
+ html+='<h2>2/4/6 件效果</h2>'+o.tiers.map(t=>guideCrestTierHtml(o,t,bctx)).join('')+'<p class=hint>2 件效果固定；4/6 件按符文分支生效。游戏规则：统计全身已镶/刻印（含倍率符文）的分支计数，最高者生效；同票时按佩戴顺序先遇到的分支生效；没有分支符文用默认分支（该纹章分支列表第一项）。</p>'+
  (()=>{const rel=data[3].filter(c=>c.a.includes(o.short));return rel.length?'<h2>相关组合共鸣</h2>'+rel.map(c=>link(3,c.k)).join(''):'';})()+
  '<h2>查找对应纹章的符文</h2>'+(data[0].filter(r=>r.a.includes(o.short)).map(r=>link(0,r.k)).join('')||'<p class=hint>没有符文直接带这个纹章。</p>')
  }else if(tab===5){

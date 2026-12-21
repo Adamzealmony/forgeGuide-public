@@ -33,7 +33,6 @@ let shopBuildBasePickerWatchInput = null;
 let shopScalarPreview = null;
 let shopRuneIndexCache = null, shopCrestNameCache = null;
 let fgTipTarget = null, fgTipShowTimer = 0, fgTipHideTimer = 0;
-
 let SHOP_ELEMENTS = ['火焰', '寒冰', '剧毒', '雷霆', '流血'];
 let SHOP_SLOTS = ['weapon', 'head', 'body', 'boots'];
 
@@ -199,7 +198,7 @@ function shopRuleNumber(name, fallback) {
   return Number.isFinite(n) ? n : fallback;
 }
 function shopRuleVersion() {
-  return (shopCatalog && shopCatalog.version) || '1.2.1';
+  return (shopCatalog && shopCatalog.version) || '1.2.2';
 }
 function shopRollMin() {
   const roll = shopRule('roll', [0.5, 1.2]);
@@ -219,8 +218,15 @@ function shopIsArtifactBase(base) {
 function shopIsWingsBase(base) {
   return !!(shopCatalog && shopCatalog.wings && shopCatalog.wings[base]);
 }
+function shopIsUncappedBase(base) {
+  if (shopIsArtifactBase(base)) return true;
+  const item = shopItem(base) || {};
+  return !!(item.hidden || item.legend);
+}
 function shopEnhanceCapFor(grade, base) {
-  if (shopIsArtifactBase(base)) return shopRuleNumber('enhanceTop', 999);
+  // SpireGear.uncapped(): artifacts (hidden) and legendary regular items
+  // (e.g. ransom_crown) use the 999 top; quality caps apply to the rest.
+  if (shopIsUncappedBase(base)) return shopRuleNumber('enhanceTop', 999);
   const caps = shopRule('enhanceCaps', null);
   if (Array.isArray(caps) && caps.length) {
     const index = Math.max(0, Math.min(Number(grade) || 0, caps.length - 1));
@@ -282,7 +288,7 @@ function shopMaxRuneGrade() {
 }
 function shopLegendRuneGrade() { return shopRuleNumber('legendRuneGrade', shopMaxRuneGrade()); }
 function shopRuneCrestMinGrade() { return shopRuleNumber('runeCrestMinGrade', 1); }
-function shopApexMinEnhance() { return shopRuleNumber('apexMinEnhance', 4); }
+function shopApexMinEnhance() { return shopRuleNumber('apexMinEnhance', 10); }
 function shopCrest10MinEnhance() { return shopRuleNumber('crest10MinEnhance', shopMaxEnhance()); }
 function shopNameMax() { return shopRuleNumber('nameMax', 24); }
 function shopDefaultRuneEffect() {
@@ -340,12 +346,141 @@ function shopRuneIndex() {
   }
   return shopRuneIndexCache.map;
 }
+
+/* ---------- rune branch rules (mirror GameState.branch_info) ----------
+ *
+ * Crest 4/6-piece effects choose one branch.  The choice counts every worn
+ * rune whose GemCatalog spec has a non-empty `branch`: all socketed runes
+ * first (in equipped-slot and socket order), then all engraved runes.
+ * Highest count wins; an equal count keeps the branch first seen in that
+ * order; with no branch rune at all the first BRANCHES entry (default) wins.
+ * Do not sort by branch id/name and do not use branch-order from BRANCHES
+ * except for the no-rune fallback: that would pick the wrong branch on ties.
+ *
+ * This block is also present in perfect-core.js (guarded by this typeof) so
+ * perfect-core tests that do not load workshop.js get the same rule.
+ */
+if (typeof shopBranchInfoFromKeys !== "function") {
+  globalThis.shopBranchNamesMap = function () {
+    if (typeof shopCatalog !== "undefined" && shopCatalog && shopCatalog.branchNames) return shopCatalog.branchNames;
+    const out = {};
+    const branches = (typeof shopCatalog !== "undefined" && shopCatalog && shopCatalog.crestBranches) || {};
+    const entries = (typeof data !== "undefined" && data && data[4]) || [];
+    for (const crest of Object.keys(branches)) {
+      const entry = entries.find(item => item && item.k === crest);
+      let list = null;
+      for (const tier of (entry && entry.tiers) || []) {
+        if (tier && Array.isArray(tier.branches) && tier.branches.length) { list = tier.branches; break; }
+      }
+      (branches[crest] || []).forEach((tag, index) => {
+        const hit = list && list[index];
+        if (hit && hit.n) out[tag] = hit.n;
+      });
+    }
+    return out;
+  };
+  globalThis.shopBranchName = function (tag) {
+    if (!tag) return "";
+    const name = shopBranchNamesMap()[tag];
+    return name || tag;
+  };
+  globalThis.shopBranchCrestId = function (tag) {
+    if (!tag) return "";
+    if (typeof shopCatalog !== "undefined" && shopCatalog && shopCatalog.branchCrests && shopCatalog.branchCrests[tag]) {
+      return shopCatalog.branchCrests[tag];
+    }
+    if (typeof shopCatalog === "undefined" || !shopCatalog) return "";
+    const branches = shopCatalog.crestBranches || {};
+    for (const crest of (shopCatalog.crestOrder || Object.keys(branches))) {
+      if ((branches[crest] || []).includes(tag)) return crest;
+    }
+    return "";
+  };
+  globalThis.shopRuneBranchTag = function (keyOrRune) {
+    if (keyOrRune === undefined || keyOrRune === null) return "";
+    if (typeof keyOrRune === "string") {
+      const meta = typeof shopCatalog !== "undefined" && shopCatalog && shopCatalog.runes && shopCatalog.runes[keyOrRune];
+      if (meta) return String(meta.branch || "");
+      if (typeof data !== "undefined" && data && data[0]) {
+        const guide = data[0].find(row => row && row.k === keyOrRune);
+        if (guide) return String(guide.branch || "");
+      }
+      return "";
+    }
+    if (keyOrRune.branch !== undefined) return String(keyOrRune.branch || "");
+    return shopRuneBranchTag(keyOrRune.key || keyOrRune.k || "");
+  };
+  globalThis.shopRuneBranchName = function (keyOrRune) {
+    return shopBranchName(shopRuneBranchTag(keyOrRune));
+  };
+  globalThis.shopRuneIsEngraving = function (key) {
+    const meta = typeof shopCatalog !== "undefined" && shopCatalog && shopCatalog.runes && shopCatalog.runes[key];
+    if (!meta) return false;
+    if (meta.type) return meta.type === "multiplier";
+    return meta.g === "倍率符文";
+  };
+  globalThis.shopBranchInfoFromKeys = function (keys) {
+    const counts = {}, order = [], crests = {};
+    for (const key of keys || []) {
+      const tag = shopRuneBranchTag(key);
+      if (!tag) continue;
+      if (!Object.prototype.hasOwnProperty.call(counts, tag)) order.push(tag);
+      counts[tag] = (counts[tag] || 0) + 1;
+    }
+    const branches = (typeof shopCatalog !== "undefined" && shopCatalog && shopCatalog.crestBranches) || {};
+    const crestOrder = (typeof shopCatalog !== "undefined" && shopCatalog && shopCatalog.crestOrder) || Object.keys(branches);
+    for (const crest of crestOrder) {
+      const tags = branches[crest] || [];
+      if (!tags.length) continue;
+      let active = tags[0] || "", top = 0;
+      for (const tag of order) {
+        if (!tags.includes(tag)) continue;
+        const n = counts[tag] || 0;
+        if (n > top) { top = n; active = tag; }
+      }
+      const own = {};
+      for (const tag of tags) own[tag] = counts[tag] || 0;
+      crests[crest] = {active, counts: own};
+    }
+    return {counts, order, crests};
+  };
+  globalThis.shopGearBranchInfo = function (gears) {
+    const socketKeys = [], engravedKeys = [];
+    for (const gear of gears || []) {
+      if (!gear) continue;
+      for (const entry of gear.sockets || []) {
+        let key = "";
+        if (entry && typeof entry === "object") key = entry.key ? String(entry.key) : "";
+        else if (entry && typeof shopRuneByUid === "function") {
+          const rune = shopRuneByUid(Number(entry));
+          if (rune) key = rune.key || "";
+        }
+        if (!key) continue;
+        if (shopRuneIsEngraving(key)) engravedKeys.push(key);
+        else socketKeys.push(key);
+      }
+      for (const entry of gear.engraved || []) {
+        const key = typeof entry === "string" ? entry : (entry && (entry.key || entry.k));
+        if (key) engravedKeys.push(String(key));
+      }
+    }
+    return shopBranchInfoFromKeys(socketKeys.concat(engravedKeys));
+  };
+}
+
 function shopRuneBaseDesc(key, grade) {
   const guide = shopRuneIndex()[key] || {};
   let desc = String(guide.d || '');
   if (Array.isArray(guide.v) && guide.v.length) {
     const gi = Math.max(0, Math.min(Number(grade) || 0, guide.v.length - 1));
     if (guide.v[gi] !== undefined) desc = desc.replaceAll('{0}', String(guide.v[gi]));
+  }
+  const branch = shopRuneBranchTag(key);
+  if (branch) {
+    const crest = shopBranchCrestId(branch);
+    const crestName = crest ? shopCrestName(crest) : '';
+    desc += (desc ? '\n' : '') + '符文分支：' + shopRuneBranchName(branch) +
+      (crestName ? '（计入' + crestName + ' 4/6 件分支）' : '');
   }
   return desc;
 }
@@ -446,6 +581,8 @@ function shopRuneLabel(rune) {
   const base = shopRuneBase(rune);
   const name = base ? base.n : rune.key;
   const extra = [];
+  const branchName = shopRuneBranchName(rune);
+  if (branchName) extra.push('分支 ' + branchName);
   if (rune.crest) extra.push(shopCrestName(rune.crest));
   if (rune.effect === shopAnyCrestEffect()) extra.push('附加纹章 ' + shopCrestName(rune.effect_crest));
   else if (rune.effect) extra.push((shopCatalog && shopCatalog.spire.runeEffects[rune.effect]) || rune.effect);
@@ -557,6 +694,10 @@ function shopCurrentGear(slot) {
 function shopCurrentCounts() {
   return shopGearCrestCounts(shopLoadoutGearListAll());
 }
+function shopCurrentBranchInfo() {
+  if (typeof shopSave === 'undefined' || !shopSave || !shopSave.ok) return null;
+  return shopGearBranchInfo(shopLoadoutGearListAll());
+}
 function shopCountsText(counts) {
   return Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([id, n]) => shopCrestName(id).replace('纹章', '') + ' ×' + n).join(' · ');
 }
@@ -585,7 +726,17 @@ function shopRestoreScroll(snapshot) {
 }
 function shopActiveCombosBox(counts) {
   const active = shopActiveCombos(counts);
+  const branchInfo = shopCurrentBranchInfo();
+  const branchBits = [];
+  if (branchInfo) {
+    for (const crest of (shopCatalog.crestOrder || Object.keys(branchInfo.crests || {}))) {
+      if ((counts[crest] || 0) < 4) continue;
+      const info = branchInfo.crests[crest];
+      if (info) branchBits.push(esc(shopCrestName(crest)) + '：<b>' + esc(shopBranchName(info.active)) + '</b>');
+    }
+  }
   return '<div class="shopCard"><div class="hint">当前纹章（含尾翼关联纹章）</div><div>' + (shopCountsText(counts) || '无') + '</div>' +
+    (branchBits.length ? '<div class="hint">当前 4/6 件生效分支：' + branchBits.join(' · ') + '</div>' : '') +
     '<div class="hint" style="margin-top:8px">已激活共鸣 ' + active.length + ' / ' + data[3].length + '</div>' +
     (active.length ? active.map(o => '<div class="lineText"><span class="pill">' + esc(o.n) + '</span> ' + esc(o.d) + '</div>').join('') : '<div class="hint">无</div>') + '</div>';
 }
@@ -844,6 +995,7 @@ function shopCloseShop() {
   if (typeof shopPerfectRunePicker !== "undefined") shopPerfectRunePicker = null;
   shopBaseDrawer = null;
   shopOptionDrawer = null;
+  if (typeof window.fgAfterShopClose === 'function') window.fgAfterShopClose();
   shopOverlayOpen = false;
   const node = el('shop');
   if (node) node.hidden = true;
@@ -913,6 +1065,7 @@ function shopRender() {
   if (shopTabName === 'save' && typeof shopExtraArchiveHtml === 'function') {
     body.insertAdjacentHTML('beforeend', shopExtraArchiveHtml());
   }
+  if (typeof window.fgAfterShopRender === 'function') window.fgAfterShopRender(body);
   if (shopRuneDrawer) body.insertAdjacentHTML('beforeend', shopBdRuneDrawerHtml());
   if (shopBdPick) body.insertAdjacentHTML('beforeend', shopBdPickHtml());
   if (shopBaseDrawer) body.insertAdjacentHTML('beforeend', shopBaseDrawerHtml());
@@ -1005,6 +1158,8 @@ function shopRenderSave() {
     '<span>高塔装备 / 符文</span><b>' + esc(s.gear_count) + ' / ' + esc(s.rune_count) + '</b>' +
     '<span>已激活共鸣</span><b>' + active.length + '</b>' +
     '</div></div>' + shopActiveCombosBox(counts);
+
+  if (typeof window.fgSaveExtraHtml === 'function') html += window.fgSaveExtraHtml(shopSave);
 
   html += '<div class="shopCard"><div class="hint">修改数值（高塔最高层、难度等会影响记录/成就/云同步，写入前会备份）</div>';
   if (shopHasTierFields()) html += '<div class="hint">难度读取新的 tier 索引：0 学徒、1 熟手、2 噩梦、3 地狱；旧 difficulty 字段会按游戏的 TO_FIVE 映射同步写入。</div>';
@@ -2150,7 +2305,7 @@ function shopRenderCreate() {
       ? '<div class="hint">尾翼为史诗品质，可强化 +0..+' + maxEnhance + '；强化不产生随机词条、不开放符文孔，也不能设 apex / 纹章十，且不参与 4 槽主配装。' +
         (wingRuleSummary ? '强化收益：' + esc(wingRuleSummary) + '。' : '') +
         '它的 2 个关联纹章会计入纹章与共鸣计数。游戏读档保留底材、uid、seed、强化等级与阵营套装；部分尾翼套装在游戏内打造时漏写 set，这里可以手动补上。</div>'
-      : '<div class="hint">当前品质强化上限 +' + maxEnhance + '（' + esc(shopRuleVersion()) + ' 按品质为 +10/+10/+15/+20/+30，神器无上限）；+' + maxLines + ' 时 ' + maxLines + ' 条词条。符文孔上限 ' + maxPlaces + '（可开 ' + openPlaces + '，已开 ' + s.holes + '，破损 ' + s.broken + '）；强化不再赠送符文孔。+' + shopApexMinEnhance() + ' 起可选 apex；+' + shopCrest10MinEnhance() + ' 起可用纹章十（+10 以上继续强化保留）。当前需要 ' + counts.lines + ' 条词条。阵营套装适用于头盔/护甲/靴子（尾翼需尾翼底材）。</div>') +
+      : '<div class="hint">当前品质强化上限 +' + maxEnhance + '（' + esc(shopRuleVersion()) + ' 普通按品质 +10/+10/+15/+20/+30；传说装备与神器可继续强化到 +999；尾翼按史诗档 +20）；+' + maxLines + ' 时 ' + maxLines + ' 条词条。符文孔上限 ' + maxPlaces + '（可开 ' + openPlaces + '，已开 ' + s.holes + '，破损 ' + s.broken + '）；强化不再赠送符文孔。+' + shopApexMinEnhance() + ' 起可选 apex；+' + shopCrest10MinEnhance() + ' 起可用纹章十（+10 以上继续强化保留）。当前需要 ' + counts.lines + ' 条词条。阵营套装适用于头盔/护甲/靴子（尾翼需尾翼底材）。</div>') +
     lineSection + socketSection +
     '<h2>特殊</h2>' +
     (showApex ? '<div class="formRow" id="shopCreateApexRow"><label>Apex</label><select onchange="shopCreateChange(\'apex\',this.value)">' + apexOptions + '</select></div>' : '') +
@@ -2332,6 +2487,7 @@ function shopRenderRuneWorkshop() {
   const s = shopEnsureRune();
   const base = shopBaseRune(s.key) || {n: s.key, g: '', a: []};
   const ownCrests = (base.a || []).map(name => shopCrestName(shopCrestToId()[name] || name)).filter(Boolean);
+  const baseBranch = shopRuneBranchName(base);
   const effectFallback = {
     level_up: '符文等级 +1',
     echo_crest: '附加纹章再算一次',
@@ -2352,7 +2508,9 @@ function shopRenderRuneWorkshop() {
   let html = '<div class="shopCard"><div class="hint">符文工坊 · 凭空生成高塔符文（只写入 [spire] runes，不自动镶到装备）</div>' +
     '<div class="formRow"><label>基础符文</label><button type="button" class="perfectRunePick" onclick="shopOpenRuneDrawer(\'runeWorkshop\')"><span>' +
       esc(base.n) + ' · ' + esc(base.k) + '</span><span class="hint">' + esc(base.g || '') + ' · 点击搜索 / 筛选</span></button></div>' +
-    '<div class="hint">当前：' + esc(base.n) + ' · ' + esc(base.g) + ' · 本体纹章：' + esc(ownCrests.join('、') || '无') + '</div>' +
+    '<div class="hint">当前：' + esc(base.n) + ' · ' + esc(base.g) +
+      (baseBranch ? ' · 符文分支：' + esc(baseBranch) : ' · 不带符文分支') +
+      ' · 本体纹章：' + esc(ownCrests.join('、') || '无') + '</div>' +
     '<div class="formRow"><label>品质</label><select onchange="shopRuneChange(\'grade\',Number(this.value))">' + gradeNames.map((name, id) => '<option value="' + id + '"' + (s.grade === id ? ' selected' : '') + '>' + esc(name) + '</option>').join('') + '</select></div>' +
     (showExtraCrest ? '<div class="formRow" id="shopRuneCrestRow"><label>额外纹章</label><div class="shopBaseField"><button type="button" class="perfectRunePick" onclick="shopOptionDrawerOpen(\'runeCrest\')">' + esc(s.crest ? shopCrestName(s.crest) : '选择额外纹章') + '<span class="hint">' + esc(s.crest || '未选择') + ' · 从抽屉选择…</span></button></div></div>' : '') +
     (showEffect ? '<div class="formRow" id="shopRuneEffectRow"><label>效果</label><select onchange="shopRuneChange(\'effect\',this.value)">' + effectOptions + '</select></div>' : '') +
@@ -2914,12 +3072,14 @@ function shopBuildCurrentSpec() {
   const weapon = shopCurrentGear('weapon');
   const grade = shopMaxGrade();
   const buildGear = gears.map(g => {
-    // 1.2.0: use the base's printed cap for the legendary target (30 for
-    // normal gear, 30 as a practical target for artifacts instead of the 999
-    // sentinel).  A crest10 is unlocked at +10 but stays valid if the same
-    // piece is enhanced further; the target remains the normal +30 cap.
+    // Default target stays +30.  A legendary regular item already above +30
+    // keeps its level (e.g. ransom_crown +31); artifacts intentionally keep
+    // the old +30 practical one-click target despite their +999 cap.
     const cap = shopEnhanceCapFor(grade, g.base);
-    const enhance = Math.min(cap, 30);
+    let enhance = Math.min(cap, 30);
+    if (!shopIsArtifactBase(g.base) && shopIsUncappedBase(g.base)) {
+      enhance = Math.max(enhance, Math.min(cap, Number(g.enhance) || 0));
+    }
     // Per-piece socket count: artifact weapons keep all 5 sockets, plain
     // gear 3, wings 0.  Existing runes fill the sockets in order; missing
     // sockets become 0 (empty) so holes still match the base's maximum.
@@ -2977,6 +3137,12 @@ function shopBuildRuneTip(key) {
   const crests = (guide && guide.a) || (rune && rune.a) || [];
   const lines = [];
   if (group) lines.push('类型：' + group);
+  const branch = shopRuneBranchTag(key);
+  if (branch) {
+    const branchCrest = shopBranchCrestId(branch);
+    lines.push('符文分支：' + shopBranchName(branch) +
+      (branchCrest ? '（计入' + shopCrestName(branchCrest) + ' 4/6 件分支）' : ''));
+  }
   lines.push('本体纹章：' + (crests.length ? crests.join('、') : '无'));
   if (guide && guide.d) {
     const text = String(guide.d);
@@ -2990,15 +3156,22 @@ function shopBuildRuneTip(key) {
   }
   return {title, body: lines.join('\n')};
 }
-function shopBuildCrestTipText(id) {
+function shopBuildCrestTipText(id, branchInfo) {
   const entry = (data[4] || []).find(c => c.k === id);
-  return (entry && entry.tiers || []).map(t => t.tier + '件：' + (t.branches ? t.branches.map(b => b.n + ' ' + b.t).join(' / ') : (t.text || ''))).join('\n');
+  const lines = (entry && entry.tiers || []).map(t => t.tier + '件：' + (t.branches ? t.branches.map(b => b.n + ' ' + b.t).join(' / ') : (t.text || '')));
+  const info = branchInfo === undefined ? shopCurrentBranchInfo() : branchInfo;
+  const current = info && info.crests && info.crests[id];
+  if (current) {
+    lines.unshift('当前生效分支：' + shopBranchName(current.active) +
+      '（分支符文计数：' + Object.entries(current.counts).map(([tag, n]) => shopBranchName(tag) + ' ' + n).join(' / ') + '）');
+  }
+  return lines.join('\n');
 }
-function shopBuildCrestTip(id) {
+function shopBuildCrestTip(id, branchInfo) {
   const entry = (data[4] || []).find(c => c.k === id);
   return {
     title: (entry && entry.n) || shopCrestName(id) || id,
-    body: shopBuildCrestTipText(id) || (entry && entry.d) || ''
+    body: shopBuildCrestTipText(id, branchInfo) || (entry && entry.d) || ''
   };
 }
 function shopBuildComboTip(combo) {
@@ -3177,6 +3350,8 @@ function shopRuneSpecLabel(rune) {
   const base = shopRuneBase(rune);
   const name = base ? base.n : rune.key;
   const extra = [];
+  const branchName = shopRuneBranchName(rune);
+  if (branchName) extra.push('分支 ' + branchName);
   if (rune.crest) extra.push(shopCrestName(rune.crest));
   if (rune.effect === shopAnyCrestEffect()) extra.push('附加纹章 ' + shopCrestName(rune.effect_crest));
   else if (rune.effect) extra.push((shopCatalog && shopCatalog.spire.runeEffects[rune.effect]) || rune.effect);
@@ -3307,6 +3482,46 @@ function shopBuildCounts(plan) {
   for (const rune of plan.runes) for (const id of shopRuneCrests(rune)) add(id);
   return counts;
 }
+function shopBuildPlanBranchInfo(plan) {
+  const socketKeys = [], engravedKeys = [];
+  for (const gear of (plan && plan.spec && plan.spec.gear) || []) {
+    if (!gear) continue;
+    for (const socket of gear.sockets || []) {
+      let key = '';
+      if (socket && typeof socket === 'object') {
+        if (socket.new !== undefined) {
+          const rune = (plan.runes || [])[Number(socket.new)];
+          if (rune) key = String(rune.key || '');
+        } else if (socket.key) key = String(socket.key);
+      } else if (socket && typeof shopRuneByUid === 'function') {
+        const rune = shopRuneByUid(Number(socket));
+        if (rune) key = rune.key || '';
+      }
+      if (!key) continue;
+      if (shopRuneIsEngraving(key)) engravedKeys.push(key);
+      else socketKeys.push(key);
+    }
+    for (const entry of gear.engraved || []) {
+      const key = typeof entry === 'string' ? entry : (entry && (entry.key || entry.k));
+      if (key) engravedKeys.push(String(key));
+    }
+  }
+  return shopBranchInfoFromKeys(socketKeys.concat(engravedKeys));
+}
+function shopBuildBranchLines(plan, counts) {
+  const info = shopBuildPlanBranchInfo(plan);
+  const lines = [];
+  for (const crest of (shopCatalog.crestOrder || Object.keys((shopCatalog.crestBranches || {})))) {
+    if ((counts[crest] || 0) < 4) continue;
+    const branch = info.crests && info.crests[crest];
+    if (!branch) continue;
+    const countsText = Object.entries(branch.counts)
+      .map(([tag, n]) => shopBranchName(tag) + ' ' + n).join(' / ');
+    lines.push('- ' + shopCrestName(crest) + '：' + shopBranchName(branch.active) +
+      (countsText ? '（分支符文计数：' + countsText + '）' : ''));
+  }
+  return lines;
+}
 function shopBuildPlanText(plan) {
   if (!plan) return '';
   const finalCounts = shopBuildCounts(plan);
@@ -3400,6 +3615,10 @@ function shopBuildPlanText(plan) {
   }
   out.push('');
   out.push('结果纹章（含尾翼关联纹章）：' + (shopCountsText(finalCounts) || '无'));
+  out.push('4/6 件生效分支（按全身符文分支计数：最高者生效；同票按佩戴顺序先遇到者；无分支符文时用默认分支）：');
+  const branchLines = shopBuildBranchLines(plan, finalCounts);
+  if (branchLines.length) out.push(...branchLines);
+  else out.push('- 无（没有达到 4 件的分支纹章）');
   out.push('结果共鸣（' + finalActive.length + '）：');
   if (finalActive.length) for (const combo of finalActive) out.push('- ' + combo.n + '（' + combo.c + '）：' + combo.d);
   else out.push('- 无');
@@ -3561,7 +3780,7 @@ function shopBuildRuneFiltered(opts) {
     if (!needle) return true;
     const guide = index[rune.k] || {};
     return norm([
-      rune.n, rune.k, rune.g, rune.type, rune.role, rune.branch, rune.theme,
+      rune.n, rune.k, rune.g, rune.type, rune.role, rune.branch, rune.branchName || shopRuneBranchName(rune), rune.theme,
       (rune.a || []).join(' '), (rune.crests || []).map(shopCrestName).join(' '),
       (rune.needs || []).join(' '), (rune.provides || []).join(' '),
       guide.d, (guide.v || []).join(' ')
@@ -3597,10 +3816,12 @@ function shopBuildRuneListHtml() {
     const full = req.length >= max;
     const info = shopBuildRuneTip(rune.k);
     const crestNames = shopBuildRuneCrestIds(rune).map(shopCrestName).join('、');
+    const branchName = shopRuneBranchName(rune);
     return '<button type="button" class="buildRuneOption' + (count ? ' on' : '') + '"' + (full ? ' disabled' : '') +
       ' data-tip-title="' + shopAttr(info.title) + '" data-tip="' + shopAttr(info.body) + '"' +
       ' onclick="shopBuildAddRuneReq(\'' + shopAttr(slot) + '\',\'' + shopAttr(rune.k) + '\')">' +
       '<span class="buildRuneOptionInfo"><b>' + esc(rune.n || rune.k) + '</b><small>' + esc(rune.g || '') +
+      (branchName ? ' · 分支 ' + esc(branchName) : '') +
       (crestNames ? ' · 纹章 ' + esc(crestNames) : '') + '</small></span>' +
       '<em>' + (count ? '已选 ×' + count : (full ? '已满' : '＋ 添加')) + '</em></button>';
   }).join('');
@@ -3692,7 +3913,9 @@ function shopBuildRuneReqHtml() {
   const any = slots.some(slot => shopBuildRuneReqFor(slot).length);
   const lockTipTitle = '必须符文（锁定）';
   const lockTip = '为每件装备锁定基础符文，数量不超过该装备的孔位上限（普通 3、神器武器 5、尾翼 0）；同一符文可重复。\n' +
-    '点击「选择符文」打开高塔符文库，可按分类、纹章、名称搜索与排序（含 548 条倍率符文）；再次点击同一符文会叠加数量。\n' +
+    '点击「选择符文」打开高塔符文库，可按分类、纹章、名称搜索与排序（含 ' +
+    Object.values(shopCatalog.runes || {}).filter(rune => rune && rune.g === '倍率符文').length +
+    ' 条倍率符文）；再次点击同一符文会叠加数量。\n' +
     '只锁定基础符文；额外纹章、纹章十和符文效果仍由目标规划器决定。关闭「按目标智能推荐基础符文」时，空余孔位沿用当前基础符文。';
   const clearRuneTip = '只清空各装备已锁定的必须符文，不会改变目标共鸣、纹章数目标或其他设置。';
   let html = '<div class="hint" style="margin-top:8px">每件装备必须带的基础符文（高塔符文库；可选；按该装备孔位上限，可重复）' +
@@ -3908,10 +4131,12 @@ function shopBuildBaseRuneListHtml() {
     const current = rune.k === currentKey;
     const used = !current && usedNames.has(rune.n || rune.k);
     const body = info.body + (used ? '\n该基础符文已在当前方案的其他孔位使用。' : '');
+    const branchName = shopRuneBranchName(rune);
     return '<button type="button" class="buildRuneOption' + (current ? ' on' : '') + (used ? ' used' : '') + '"' +
       ' data-tip-title="' + shopAttr(info.title) + '" data-tip="' + shopAttr(body) + '"' +
       ' onclick="shopBuildChooseBaseOverride(\'' + shopAttr(slot) + '\',' + freeIndex + ',\'' + shopAttr(rune.k) + '\')">' +
       '<span class="buildRuneOptionInfo"><b>' + esc(rune.n || rune.k) + '</b><small>' + esc(rune.g || '') +
+      (branchName ? ' · 分支 ' + esc(branchName) : '') +
       (rune.a && rune.a.length ? ' · 本体 ' + esc(rune.a.join('、')) : '') + '</small></span>' +
       '<em>' + (current ? '当前' : used ? '已用' : '选择') + '</em></button>';
   }).join('');
@@ -4300,8 +4525,11 @@ function shopRenderBuild() {
     if (suggestions.bonds.length) {
       suggestionsHtml += '<div class="hint">纹章数羁绊</div>' + suggestions.bonds.map(s => {
         const info = shopBuildCrestTip(s.id);
-        const tip = '当前 ' + s.current + ' 件 → 下一档 ' + s.next + ' 件（差 ' + s.gap + '）。\n' + (info.body || '') + '\n点击右侧按钮会补齐这一档并生成预览。';
-        return '<div class="lineText" data-tip-title="' + shopAttr(info.title) + '" data-tip="' + shopAttr(tip) + '"><span class="pill">' + esc(shopCrestName(s.id).replace('纹章', '')) + '</span> ' + s.current + ' → ' + s.next + ' 件（差 ' + s.gap + '） <button onclick="shopBuildAutoBond(\'' + shopAttr(s.id) + '\',' + s.next + ')">补到 ' + s.next + ' 件并预览</button></div>';
+        const curInfo = shopCurrentBranchInfo();
+        const binfo = curInfo && curInfo.crests && curInfo.crests[s.id];
+        const branchHint = s.next >= 4 && binfo ? ' · 按当前符文计数凑齐后走「' + shopBranchName(binfo.active) + '」分支' : '';
+        const tip = '当前 ' + s.current + ' 件 → 下一档 ' + s.next + ' 件（差 ' + s.gap + '）。' + branchHint + '\n' + (info.body || '') + '\n点击右侧按钮会补齐这一档并生成预览。';
+        return '<div class="lineText" data-tip-title="' + shopAttr(info.title) + '" data-tip="' + shopAttr(tip) + '"><span class="pill">' + esc(shopCrestName(s.id).replace('纹章', '')) + '</span> ' + s.current + ' → ' + s.next + ' 件（差 ' + s.gap + '）' + esc(branchHint) + ' <button onclick="shopBuildAutoBond(\'' + shopAttr(s.id) + '\',' + s.next + ')">补到 ' + s.next + ' 件并预览</button></div>';
       }).join('');
     }
     if (!suggestions.combos.length && !suggestions.bonds.length) {
@@ -4386,12 +4614,22 @@ function shopRenderBuild() {
         esc(plan.setInfo.mainSlots.map(shopSlotName).join('、') || '无') + '）</div>' : '') +
       '<div class="hint" style="margin-top:10px">目标方案套装（2/3/4 件；只读，不计算 DPS；来自 gearExtras.sets）</div>' +
       shopBuildSetSummaryHtml(shopBuildPlanGearAll(plan), {compareCounts: currentSetCounts, emptyText: '目标方案没有阵营套装部件，2/3/4 件效果均不会激活。'});
+    const resultBranchInfo = shopBuildPlanBranchInfo(plan);
     const resultCrestHtml = Object.entries(finalCounts).sort((a, b) => b[1] - a[1]).map(([id, n]) => {
-      const info = shopBuildCrestTip(id);
-      const tip = '当前结果：' + shopCrestName(id) + ' ×' + n + '\n\n' + (info.body || '');
+      const info = shopBuildCrestTip(id, null);
+      const rb = n >= 4 && resultBranchInfo.crests[id];
+      const tip = '当前结果：' + shopCrestName(id) + ' ×' + n +
+        (rb ? '\n当前结果 4/6 件分支：' + shopBranchName(rb.active) + '（分支符文计数：' +
+          Object.entries(rb.counts).map(([tag, count]) => shopBranchName(tag) + ' ' + count).join(' / ') + '）' : '') +
+        '\n\n' + (info.body || '');
       return '<span class="pill" data-tip-title="' + shopAttr(info.title) + '" data-tip="' + shopAttr(tip) + '">' + esc(shopCrestName(id).replace('纹章', '') + ' ×' + n) + '</span>';
     }).join(' ');
+    const resultBranchLines = shopBuildBranchLines(plan, finalCounts);
     previewHtml += '<div class="hint" style="margin-top:8px">结果纹章</div><div>' + (resultCrestHtml || '无') + '</div>' +
+      '<div class="hint" style="margin-top:8px">4/6 件生效分支（按全身符文分支计数：最高者生效；同票先遇到者；无分支符文用默认分支）</div>' +
+      (resultBranchLines.length
+        ? resultBranchLines.map(line => '<div class="hint">' + esc(line.replace(/^- /, '')) + '</div>').join('')
+        : '<div class="hint">无（没有达到 4 件的分支纹章）</div>') +
       '<div class="hint">结果共鸣 ' + finalActive.length + '</div>' + finalActive.map(o => '<div class="lineText"><span class="pill">' + esc(o.n) + '</span> ' + esc(o.d) + '</div>').join('');
     if (!targetsMet) previewHtml += '<div class="hint">注意：目标纹章未全部满足。</div>';
     if (!combosMet) previewHtml += '<div class="hint">注意：目标共鸣未全部满足。</div>';
@@ -4490,6 +4728,7 @@ function shopInit() {
   if (close) close.onclick = shopCloseShop;
   if (refresh) refresh.onclick = shopRefresh;
   if (backup) backup.onclick = shopRequestBackup;
+  if (typeof window.fgAfterShopInit === 'function') window.fgAfterShopInit();
   const tabs = el('shopTabs');
   if (tabs) {
   tabs.innerHTML = [['save', '存档'], ['bd', '当前BD'], ['evolution', '进化装备'], ['warehouse', '高塔仓库'], ['create', '装备工坊'], ['runes', '符文工坊'], ['talents', '刻纹盘'], ['thralls', '魔仆'], ['meta', '养成'], ['looks', '角色外观'], ['throne', '王座'], ['build', '一键流派'], ['perfect', '完美配装']]

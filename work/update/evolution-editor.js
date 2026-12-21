@@ -276,7 +276,7 @@ function shopRenderEvolution() {
   }
   const dirty = shopEvolutionAnyDirty();
   let html = '<div class="shopCard"><h2>红装 / 神话 · GearEvolution（legacy.showcase）</h2>' +
-    '<div class="hint">这些是 ' + esc((shopCatalog && shopCatalog.version) || '1.2.1') + ' 锻造/展示柜里的进化装备快照，不是 [spire] gear 高塔装备；它们使用 <b>rarity 稀有度</b>（普通/精良/稀有/史诗/神话）和 <b>level 等级 0–10</b>，与高塔的 grade 品质是两套刻度。' +
+    '<div class="hint">这些是 ' + esc((shopCatalog && shopCatalog.version) || '1.2.2') + ' 锻造/展示柜里的进化装备快照，不是 [spire] gear 高塔装备；它们使用 <b>rarity 稀有度</b>（普通/精良/稀有/史诗/神话）和 <b>level 等级 0–10</b>，与高塔的 grade 品质是两套刻度。' +
     ' 只允许改 level / rarity（游戏规则支持的安全最小面）；evo、词条、纹章等一律只读并原样保留。</div>' +
     '<div class="hint">依据：gear_evolution.gdc / forge_build.gdc 的常量与真实存档交叉验证。evo.done 是进化点 id（3/5/7/10），不是等级；解锁等级是 3/5/8/9。' +
     ' 把等级改到与已有 done 不匹配、把传说/神器 rarity 改成非 3、rarity=4 神话等会显示“游戏适配提示”，但不会静默写入。</div>' +

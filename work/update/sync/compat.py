@@ -37,6 +37,14 @@ SAVE_SCHEMAS = {
         "legacy": {"save_version": 1, "lines_version": 3, "embers_version": 2},
         "spire": {"version": 1},
     },
+    # 1.2.2 keeps the same four schema counters and only adds [spire]
+    # daily / idle / market keys (unknown keys are preserved by apply_spec
+    # and checked by verify_new_text).  Register after the round-trip check
+    # in verify_121_backend.py; the full 1.2.2 catalog is required too.
+    "1.2.2": {
+        "legacy": {"save_version": 1, "lines_version": 3, "embers_version": 2},
+        "spire": {"version": 1},
+    },
 }
 
 _TOP_FIELDS = (
@@ -82,6 +90,27 @@ _SPIRE_FIELDS = (
     ("echoCrestEffect", str),
     ("ownCrestEffect", str),
     ("defaultRuneEffect", str),
+)
+
+# 1.2.0 added forging / socketing rules and 1.2.1 made wings enhanceable.
+# The validators fall back to old values when these are missing, so a
+# "complete" catalog check must include them for the versions that ship them.
+_SPIRE_FIELDS_120 = (
+    ("enhanceCaps", list),
+    ("enhanceTop", int),
+    ("plainSocketMax", int),
+    ("artifactSocketMax", int),
+    ("weaponClasses", dict),
+    ("enhancePastGrowth", (int, float)),
+    ("enhancePastCost", int),
+    ("enhancePastCostStep", (int, float)),
+    ("enhancePoints", int),
+    ("socketCosts", list),
+    ("socketOdds", list),
+    ("socketGradeScale", list),
+)
+_SPIRE_FIELDS_121 = (
+    ("wingRules", dict),
 )
 
 
@@ -136,6 +165,19 @@ def _catalog_problem(catalog):
             return "工坊目录缺少字段 spire.%s" % key
         if not _type_ok(spire.get(key), expected):
             return "工坊目录字段 spire.%s 类型不正确" % key
+    version = _parse_version(catalog.get("version"))
+    if version is not None and version >= (1, 2, 0):
+        for key, expected in _SPIRE_FIELDS_120:
+            if key not in spire:
+                return "工坊目录缺少字段 spire.%s" % key
+            if not _type_ok(spire.get(key), expected):
+                return "工坊目录字段 spire.%s 类型不正确" % key
+    if version is not None and version >= (1, 2, 1):
+        for key, expected in _SPIRE_FIELDS_121:
+            if key not in spire:
+                return "工坊目录缺少字段 spire.%s" % key
+            if not _type_ok(spire.get(key), expected):
+                return "工坊目录字段 spire.%s 类型不正确" % key
     if not catalog.get("items"):
         return "工坊目录没有可用物品"
     if not catalog.get("affixes"):

@@ -40,6 +40,79 @@ SEMANTIC_RULES["1.2.0"]["apexMinEnhance"] = 10
 # defaults (which would silently accept Apex at +4 and drop the crit/damage
 # reduction rules from the generated catalog).
 SEMANTIC_RULES["1.2.1"] = dict(SEMANTIC_RULES["1.2.0"])
+# 1.2.2 keeps the 1.2.1 Apex (+10) / crest10 thresholds, all four rune effect
+# ids, and the GameState base combat constants (BASE_CRIT_CHANCE=5.0,
+# BASE_CRIT_DAMAGE=150.0, MAX_DAMAGE_REDUCTION=40.0 in game_state.gdc).
+# Confirm the script constants on every game update before registering here.
+SEMANTIC_RULES["1.2.2"] = dict(SEMANTIC_RULES["1.2.1"])
+# Fields every registered version must provide explicitly.  The old
+# ``SEMANTIC_RULES.get(version, {})`` + ``setdefault("apexMinEnhance", 4)``
+# path silently produced 1.1.x values for any new version whose rules had not
+# been reviewed; keep registration complete and fail closed instead.
+REQUIRED_SEMANTIC_FIELDS = (
+    "apexMinEnhance",
+    "crest10MinEnhance",
+    "runeCrestMinGrade",
+    "anyCrestEffect",
+    "echoCrestEffect",
+    "ownCrestEffect",
+    "defaultRuneEffect",
+    "baseCritChance",
+    "baseCritDamage",
+    "maxDamageReduction",
+)
+
+
+def _semantic_version_key(version):
+    match = re.match(r"^\s*[vV]?(\d+(?:\.\d+)*)", str(version or ""))
+    if not match:
+        return None
+    return tuple(int(part) for part in match.group(1).split("."))
+
+
+def semantic_rules_for(version):
+    """Return reviewed semantic rules for *version*; new unknown versions fail."""
+    if version is None:
+        semantic = dict(SEMANTIC_RULES["1.1.4"])
+    elif version in SEMANTIC_RULES:
+        semantic = dict(SEMANTIC_RULES[version])
+    else:
+        key = _semantic_version_key(version)
+        latest = max(
+            (_semantic_version_key(v) for v in SEMANTIC_RULES),
+            key=lambda v: v or (),
+        )
+        if key is None or key >= latest:
+            # Do NOT fall back to the 1.1.x defaults (apexMinEnhance=4 and no
+            # baseCritChance/baseCritDamage/maxDamageReduction) for a new
+            # version: that produced a complete-looking but semantically
+            # wrong catalog.  New versions must be reviewed and registered.
+            raise ValueError(
+                "游戏版本 %s 的语义规则尚未在 spire_rules.SEMANTIC_RULES 登记；"
+                "请先核对 apexMinEnhance / baseCritChance 等规则再加版本" % version
+            )
+        # Older, unregistered builds stay readable: use the newest reviewed
+        # rule set that predates them (1.1.6 reads as 1.1.4, for example);
+        # writes are still blocked by compat because they are older than the
+        # latest verified version.
+        prior = [v for v in SEMANTIC_RULES if _semantic_version_key(v) <= key]
+        base = max(prior, key=lambda v: _semantic_version_key(v))
+        semantic = dict(SEMANTIC_RULES[base])
+    missing = [field for field in REQUIRED_SEMANTIC_FIELDS if field not in semantic]
+    if missing:
+        raise ValueError(
+            "游戏版本 %s 的语义规则不完整，缺少: %s" % (version, ", ".join(missing))
+        )
+    return semantic
+
+
+for _version, _rules in SEMANTIC_RULES.items():
+    _missing = [field for field in REQUIRED_SEMANTIC_FIELDS if field not in _rules]
+    if _missing:
+        raise ValueError(
+            "SEMANTIC_RULES[%s] 不完整，缺少: %s" % (_version, ", ".join(_missing))
+        )
+
 LEGACY_SLOT_NAMES = {
     "weapon": "武器",
     "head": "头盔",
@@ -137,17 +210,7 @@ def extract_rules(
     slots = _string_array(items_q, "SLOTS")
     max_enhance = _int(spire_gear_q, "MAX_ENHANCE")
     legend_grade = _int(spire_runes_q, "LEGEND")
-    semantic = dict(SEMANTIC_RULES.get(version, {}))
-    semantic.setdefault("apexMinEnhance", 4)
-    semantic.setdefault("crest10MinEnhance", max_enhance)
-    semantic.setdefault("runeCrestMinGrade", 1)
-    semantic.setdefault("anyCrestEffect", "any_crest")
-    semantic.setdefault("echoCrestEffect", "echo_crest")
-    semantic.setdefault("ownCrestEffect", "own_crest")
-    semantic.setdefault(
-        "defaultRuneEffect",
-        "level_up" if "level_up" in rune_effects else (rune_effects[0] if rune_effects else ""),
-    )
+    semantic = semantic_rules_for(version)
 
     kinds = {}
     weapon_bases = {}
@@ -223,6 +286,19 @@ def extract_rules(
     hero_base_life = value(balance_q, "HERO_BASE_LIFE")
     if hero_base_life is not None:
         results["heroBaseLife"] = float(hero_base_life)
+    enhance_life_share = value(balance_q, "SPIRE_ENHANCE_LIFE_SHARE")
+    if enhance_life_share is not None:
+        if enhance_life_share == "HERO_BASE_LIFE":
+            symbol = re.search(
+                r"(?m)^\d+ 57 SPIRE_ENHANCE_LIFE_SHARE 84 28 HERO_BASE_LIFE 26 (\d+)$",
+                balance_q,
+            )
+            if not symbol or hero_base_life is None:
+                raise ValueError("cannot parse SPIRE_ENHANCE_LIFE_SHARE = HERO_BASE_LIFE * ?")
+            factor = struct.unpack("<f", struct.pack("<I", int(symbol.group(1))))[0]
+            results["enhanceLifeShare"] = float(hero_base_life) * factor
+        else:
+            results["enhanceLifeShare"] = float(enhance_life_share)
     melee_damage_taken = value(balance_q, "MELEE_DAMAGE_TAKEN")
     if melee_damage_taken is not None:
         results["meleeDamageTaken"] = float(melee_damage_taken)
@@ -299,13 +375,17 @@ def extract_rules(
     # them in JS.
     wing_rules = value(balance_q, "SPIRE_WINGS", {})
     if isinstance(wing_rules, dict) and wing_rules:
+        missing = [key for key in ("reach_at", "reach", "twice_at", "echo_at", "echo_delay", "echo_power")
+                   if key not in wing_rules]
+        if missing:
+            raise ValueError("SPIRE_WINGS is missing keys: " + ", ".join(missing))
         results["wingRules"] = {
-            "reachAt": int(wing_rules.get("reach_at", 3)),
-            "reach": float(wing_rules.get("reach", 1.2)),
-            "twiceAt": int(wing_rules.get("twice_at", 7)),
-            "echoAt": int(wing_rules.get("echo_at", 10)),
-            "echoDelay": float(wing_rules.get("echo_delay", 0.3)),
-            "echoPower": float(wing_rules.get("echo_power", 0.5)),
+            "reachAt": int(wing_rules["reach_at"]),
+            "reach": float(wing_rules["reach"]),
+            "twiceAt": int(wing_rules["twice_at"]),
+            "echoAt": int(wing_rules["echo_at"]),
+            "echoDelay": float(wing_rules["echo_delay"]),
+            "echoPower": float(wing_rules["echo_power"]),
         }
 
     results.update(semantic)

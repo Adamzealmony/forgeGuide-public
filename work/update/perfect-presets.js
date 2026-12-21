@@ -209,7 +209,7 @@ function shopPerfectPresetList() {
         G("plate_armor", [...perfectCore, "sp_finisher", "sp_damage"], "apex_fury", "gravity", [
           R("saturate", "swift", "own_crest"), R("brandfall", "gravity", "own_crest"), R("bleed", "echo", "own_crest"),
         ]),
-        G("hobnail_boots", [...perfectCore, "sp_finisher", "sp_guard"], "apex_element", "gravity", [
+        G("hobnail_boots", [...perfectCore, "sp_finisher", "sp_guard"], "apex_echo", "gravity", [
           R("water", "echo", "own_crest"), R("water", "echo", "own_crest"), R("water", "echo", "own_crest"),
         ]),
       ],

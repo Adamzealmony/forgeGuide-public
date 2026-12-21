@@ -109,6 +109,10 @@ EPICS = (
     "boost_inscription",
     "double_crest",
     "boost_affixes",
+    # 1.2.2 removes rune_element from GearEvolution.EPICS, but RUNE_EPICS
+    # still offers it (now action_cooldown 40) and rune_cooldown remains.
+    # Keep the union for evo.epic validation; the actual effect tables are
+    # outside ForgeGuide's editor.
     "rune_element",
     "rune_cooldown",
 )

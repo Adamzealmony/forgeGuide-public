@@ -31,6 +31,7 @@ KNOWN_COUNTS = {
     "1.1.6": [1248, 131, 24, 85, 46],
     "1.2.0": [1261, 132, 24, 85, 47],
     "1.2.1": [1265, 132, 24, 85, 47],
+    "1.2.2": [1265, 132, 24, 85, 47],
 }
 
 # Machine-generated catalogs for systems whose parser lives outside the
@@ -87,6 +88,24 @@ def _attach_rune_choices(catalog, fresh_runes):
         choices.append({"k": key, "n": entry.get("n") or key, "g": entry.get("g") or ""})
     catalog["allRuneKeys"] = all_keys
     catalog["startRunes"] = choices
+
+
+def _attach_rune_branches(catalog, fresh_runes):
+    """Mirror GemCatalog.branch() into the five-group guide payload.
+
+    The handbook renders ``fresh.groups[0]`` directly, while the workshop uses
+    ``catalog.runes``.  Keeping the same branch id/name on both lets every
+    single-rune card explain which crest branch the rune contributes to.
+    """
+    runes = (catalog or {}).get("runes") or {}
+    names = (catalog or {}).get("branchNames") or {}
+    crests = (catalog or {}).get("branchCrests") or {}
+    for row in fresh_runes or []:
+        meta = runes.get(row.get("k")) or {}
+        branch = str(meta.get("branch") or "")
+        row["branch"] = branch
+        row["branchName"] = meta.get("branchName") or names.get(branch, "")
+        row["branchCrest"] = meta.get("branchCrest") or crests.get(branch, "")
 
 
 def default_pck_path():
@@ -381,6 +400,7 @@ def collect(pck_path=None, backend="auto", node_path=None, include_catalog=True)
                 )
                 _merge_static_catalog_extras(result["catalog"])
                 _attach_rune_choices(result["catalog"], D[0])
+                _attach_rune_branches(result["catalog"], D[0])
             except Exception as exc:
                 result["catalogError"] = "%s: %s" % (type(exc).__name__, exc)
         return result

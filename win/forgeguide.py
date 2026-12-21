@@ -22,6 +22,11 @@ if str(WIN_DIR) not in sys.path:
 import game_locate
 import game_sync
 
+try:
+    import forgeguide_ext
+except Exception:
+    forgeguide_ext = None
+
 
 APP_TITLE = "锻炉手册 · GEARSMITH"
 
@@ -104,6 +109,10 @@ class Api:
     def save(self, message):
         action = message.get("action") if isinstance(message, dict) else None
         try:
+            if forgeguide_ext is not None:
+                extra = forgeguide_ext.handle(self, action, message)
+                if extra is not NotImplemented:
+                    return extra
             if action == "catalog":
                 with self._lock:
                     return self.catalog
@@ -152,7 +161,6 @@ class Api:
         with self._lock:
             return self.engine.apply_live_backup(self.save_path, spec, self.catalog)
 
-
 BRIDGE_JS = r"""
 (function(){
   if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.save) return;
@@ -161,12 +169,14 @@ BRIDGE_JS = r"""
     function dispatch() {
       if (!window.pywebview || !window.pywebview.api || !window.pywebview.api.save) {
         if (tries++ < 100) { setTimeout(dispatch, 100); return; }
+        if (window.fgNativeSaveResponse && window.fgNativeSaveResponse(message, {ok:false,error:'无法连接存档服务'})) return;
         if (message.action === 'backup' && typeof refreshBackup === 'function') refreshBackup({ok:false,error:'无法连接存档服务'});
         else if (message.action === 'liveBackup' && typeof refreshLiveBackup === 'function') refreshLiveBackup({ok:false,error:'无法连接存档服务'});
         else if (typeof refreshSave === 'function') refreshSave({ok:false,error:'无法连接存档服务'});
         return;
       }
       window.pywebview.api.save(message).then(function(result){
+        if (window.fgNativeSaveResponse && window.fgNativeSaveResponse(message, result)) return;
         if (message.action === 'catalog') {
           if (typeof installWorkshopCatalog === 'function') installWorkshopCatalog(result);
           return;
@@ -176,6 +186,7 @@ BRIDGE_JS = r"""
         if (result && result.comboRecords && typeof refreshCombos === 'function') refreshCombos(result.comboRecords);
         if (typeof refreshSave === 'function') refreshSave(result);
       }).catch(function(error){
+        if (window.fgNativeSaveResponse && window.fgNativeSaveResponse(message, {ok:false,error:String(error)})) return;
         if (message.action === 'backup' && typeof refreshBackup === 'function') refreshBackup({ok:false,error:String(error)});
         else if (message.action === 'liveBackup' && typeof refreshLiveBackup === 'function') refreshLiveBackup({ok:false,error:String(error)});
         else if (typeof refreshSave === 'function') refreshSave({ok:false,error:String(error)});

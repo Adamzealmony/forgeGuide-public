@@ -490,6 +490,40 @@ def build_catalog(
         crest_order = CREST_IDS
         crests = {cid: translate("crest_" + cid) for cid in CREST_IDS}
     crest_branches = parse_crest_branches(crest_q or "")
+    # Rune branch names and the crest each branch belongs to.  The game's
+    # CrestCatalog.branch_key() uses BRANCH_<id> and crest_of_branch() walks
+    # BRANCHES in order (the first matching crest wins).  Prefer the names
+    # already merged into the translated guide snapshot so the handbook,
+    # workshop and game use exactly the same wording.
+    branch_names = {}
+    branch_crests = {}
+    crest_by_key = {
+        entry.get("k"): entry for entry in crest_entries
+        if isinstance(entry, dict) and entry.get("k")
+    }
+    for crest, tags in crest_branches.items():
+        for tag in tags:
+            branch_crests.setdefault(tag, crest)
+    for crest, tags in crest_branches.items():
+        entry = crest_by_key.get(crest) or {}
+        for tier in entry.get("tiers") or []:
+            branches = tier.get("branches") if isinstance(tier, dict) else None
+            if not isinstance(branches, list):
+                continue
+            for index, branch in enumerate(branches):
+                if index < len(tags) and isinstance(branch, dict) and branch.get("n"):
+                    branch_names.setdefault(tags[index], branch["n"])
+    for crest, tags in crest_branches.items():
+        for tag in tags:
+            if tag in branch_names:
+                continue
+            translated = translate("branch_" + tag)
+            if translated:
+                branch_names[tag] = str(translated).rstrip("\0")
+    for rune in runes.values():
+        branch = str(rune.get("branch") or "")
+        rune["branchName"] = branch_names.get(branch, "")
+        rune["branchCrest"] = branch_crests.get(branch, "")
     native_damage = qvalue.try_parse_const(character_passives_q, "NATIVE_DAMAGE", 1.1) if character_passives_q else 1.1
     characters, character_order = build_characters(
         characters_q, character_passives_q, translate, crests, native_damage
@@ -507,6 +541,8 @@ def build_catalog(
         "crests": crests,
         "crestOrder": crest_order,
         "crestBranches": crest_branches,
+        "branchNames": branch_names,
+        "branchCrests": branch_crests,
         "runes": runes,
         "characters": characters,
         "characterOrder": character_order,
@@ -559,7 +595,7 @@ def build_catalog(
 
     for field in (
         "lineDamage", "lineSpeed", "enhanceDamage", "enhanceLife",
-        "armourLifeScale", "heroBaseLife", "meleeDamageTaken",
+        "armourLifeScale", "heroBaseLife", "enhanceLifeShare", "meleeDamageTaken",
         "qualityScale", "legendQuality", "baseCritChance", "baseCritDamage",
         "maxDamageReduction", "plainRate", "weaponBase", "legendEffects",
         "plainDamage", "strikeShare", "comboHits", "baseTraits",
