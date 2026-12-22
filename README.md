@@ -1,6 +1,6 @@
 # ForgeGuide
 
-Unofficial offline guide, high-tower workshop and save workbench for **GEARSMITH** on macOS and Windows. The current release, **v1.13.1**, targets **GEARSMITH 1.2.2** (Build 27561033).
+Unofficial offline guide, high-tower workshop and save workbench for **GEARSMITH** on macOS and Windows. The current release, **v1.13.2**, targets **GEARSMITH 1.2.2** (Build 27561033).
 
 The app includes 19 guide pages (runes, legendary gear, weapon unlocks, combo resonances, crests, artifacts, wings, thralls, spire talents, sets, normal equipment, material variants and extra reference pages) and a 13-tab high-tower workshop. It reads your local save, shows the complete loadout including the fifth wing slot, and prepares validated save edits with preview, automatic backup and a read-back check. Worksite features include the Current Build editor, gear/rune forges, Evolution equipment, one-click target builds, Perfect Build templates and the live-backup restore flow.
 
@@ -9,6 +9,12 @@ The app includes 19 guide pages (runes, legendary gear, weapon unlocks, combo re
 ## Download
 
 See the [Releases](https://github.com/Adamzealmony/forgeGuide-public/releases) page for ready-to-use macOS and Windows builds and the feature guide. Release builds may include a generated offline guide snapshot; see the release notes and [NOTICE](NOTICE).
+
+## What changed in v1.13.2
+
+- **Talent board operations**: lit endless nodes now have **降 1 级** (in addition to 升 1 级 / 已满级 / 熄灭). Lowering a level sets `repeat` and `owned` back to the corresponding cumulative price; with shard settlement checked, the difference is refunded to character shards. Every operation preserves the list scroll position instead of jumping to the top.
+- **Visible node relationships**: each row now states what lighting it will automatically add (the exact `origin`-connected path), what extinguishing it will remove (including disconnect chains), and its directly linked neighbours in the tooltip. Auto-added/dropped names include node id suffixes so duplicates such as 弹幕 s7 / 弹幕 s8 are unambiguous.
+- **Better notices**: 点亮 / 熄灭 / 降级 notices name the affected nodes and their point cost; the table hint and shard-settlement checkbox explain downgrade accounting.
 
 ## What changed in v1.13.1
 

@@ -166,6 +166,28 @@ function shopTalentJoined(plan, map) {
   }
   return seen;
 }
+function shopTalentNodeName(id, map) {
+  const node = map && map[id] ? map[id] : shopTalentNodeMap()[id];
+  if (!node) return String(id);
+  const name = node.name || node.label || node.id || String(id);
+  const sid = String(id);
+  const dot = sid.indexOf('.');
+  // Several small nodes share a display name (e.g. 弹幕 s1..s8).  Keep the
+  // relationship chain unambiguous by appending the id suffix (s7, A, staff.A).
+  return dot >= 0 && dot < sid.length - 1 ? name + ' ' + sid.slice(dot + 1) : name;
+}
+function shopTalentNameList(ids, map, limit, sep) {
+  const names = (ids || []).map(id => shopTalentNodeName(id, map));
+  const max = limit || names.length;
+  if (names.length <= max) return names.join(sep || '、');
+  return names.slice(0, Math.max(1, max)).join(sep || '、') + '…（共 ' + names.length + ' 个）';
+}
+function shopTalentDropSet(state, id) {
+  const plan = state.plans[state.plan] || [];
+  if (!plan.includes(id)) return [];
+  const kept = shopTalentJoined(plan.filter(x => x !== id), shopTalentNodeMap());
+  return plan.filter(x => !kept.has(x));
+}
 function shopTalentPath(state, targetId) {
   const map = shopTalentNodeMap();
   const target = map[targetId];
@@ -206,28 +228,42 @@ function shopTalentChangePlan(index) {
   const draft = shopTalentEnsureDraft();
   if (!draft) return;
   draft.plan = Math.max(0, Math.min(shopTalentPlanCount() - 1, index));
-  shopRender();
+  shopTalentRender();
 }
 function shopTalentSearchInput(node) {
   shopTalentSearch = node.value || '';
   const pos = node.selectionStart;
-  shopRender();
+  shopTalentRender();
   const again = el('shopTalentSearch');
   if (again) { again.focus(); again.setSelectionRange(pos, pos); }
 }
 function shopTalentBranchChange(value) {
   shopTalentBranch = value || '';
-  shopRender();
+  shopTalentRender();
 }
 function shopTalentDiscard() {
   shopTalentDraft = null;
   shopTalentBaseSha = '';
   shopSetNotice('已放弃未写入的刻纹盘改动。');
-  shopRender();
+  shopTalentRender();
 }
 function shopTalentNoticeKeep(text) {
   shopSetNotice(text || '');
+  shopTalentRender();
+}
+function shopTalentRender() {
+  const body = el('shopBody');
+  const list = el('shopTalentList');
+  const bodyTop = body ? body.scrollTop : 0;
+  const listTop = list ? list.scrollTop : 0;
   shopRender();
+  const restore = () => {
+    if (body) body.scrollTop = bodyTop;
+    const again = el('shopTalentList');
+    if (again) again.scrollTop = listTop;
+  };
+  restore();
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(restore);
 }
 function shopTalentLight(id) {
   const draft = shopTalentEnsureDraft();
@@ -270,8 +306,9 @@ function shopTalentLight(id) {
     return;
   }
   shopTalentDraft = next;
-  shopSetNotice('已点亮「' + (node.name || id) + '」：新增 ' + path.length + ' 个节点，本方案 ' + stats.used + '/' + shopTalentPointsTotal() + ' 点。');
-  shopRender();
+  const autoNames = shopTalentNameList(path, map, 8, ' → ');
+  shopSetNotice('已点亮「' + (node.name || id) + '」：共点亮 ' + path.length + ' 个节点' + (path.length > 1 ? '（自动补齐：' + autoNames + '）' : '') + '；本方案 ' + stats.used + '/' + shopTalentPointsTotal() + ' 点。');
+  shopTalentRender();
 }
 function shopTalentLevel(id) {
   const draft = shopTalentEnsureDraft();
@@ -295,7 +332,28 @@ function shopTalentLevel(id) {
   }
   shopTalentDraft = next;
   shopSetNotice('已把「' + (node.name || id) + '」升到 ' + (rank + 1) + ' 级；本方案 ' + stats.used + '/' + shopTalentPointsTotal() + ' 点。');
-  shopRender();
+  shopTalentRender();
+}
+function shopTalentLower(id) {
+  const draft = shopTalentEnsureDraft();
+  if (!draft) return;
+  const map = shopTalentNodeMap();
+  const node = map[id];
+  if (!node || node.kind !== 'endless' || !(draft.plans[draft.plan] || []).includes(id)) return;
+  const rank = shopTalentRank(draft, id, node);
+  if (rank <= 1) {
+    shopTalentNoticeKeep('无尽节点最低 1 级，不能再降。');
+    return;
+  }
+  const nextRank = rank - 1;
+  const next = shopTalentCloneState(draft);
+  next.repeat[id] = nextRank;
+  next.owned[id] = shopTalentEndlessTotal(nextRank, node);
+  const stats = shopTalentPlanStats(next, next.plan);
+  shopTalentDraft = next;
+  const paidDelta = Number(next.owned[id] || 0) - Number(draft.owned[id] || 0);
+  shopSetNotice('已把「' + (node.name || id) + '」降到 ' + nextRank + ' 级；已付碎片同步调整（' + (paidDelta < 0 ? '减少 ' + Math.abs(paidDelta) : '增加 ' + paidDelta) + '，勾选结算时按差额在角色碎片上退回/扣除）；本方案 ' + stats.used + '/' + shopTalentPointsTotal() + ' 点。');
+  shopTalentRender();
 }
 function shopTalentDrop(id) {
   const draft = shopTalentEnsureDraft();
@@ -303,19 +361,19 @@ function shopTalentDrop(id) {
   const map = shopTalentNodeMap();
   const plan = draft.plans[draft.plan] || [];
   if (!plan.includes(id)) return;
-  const rest = plan.filter(x => x !== id);
-  const kept = shopTalentJoined(rest, map);
-  const gone = plan.filter(x => !kept.has(x));
+  const gone = shopTalentDropSet(draft, id);
+  const kept = shopTalentJoined(plan.filter(x => x !== id), map);
   draft.plans[draft.plan] = plan.filter(x => kept.has(x));
-  shopSetNotice('已熄灭 ' + gone.length + ' 个节点（含断连节点）；已付碎片不返还，其他方案不变。');
-  shopRender();
+  const goneNames = shopTalentNameList(gone, map, 8, '、');
+  shopSetNotice('已熄灭 ' + gone.length + ' 个节点' + (gone.length > 1 ? '（连带断连：' + goneNames + '）' : '') + '；已付碎片不返还，其他方案不变。');
+  shopTalentRender();
 }
 function shopTalentClearPlan() {
   const draft = shopTalentEnsureDraft();
   if (!draft) return;
   draft.plans[draft.plan] = [];
   shopSetNotice('已清空当前方案；已解锁节点仍保留，可以重新点亮。');
-  shopRender();
+  shopTalentRender();
 }
 function shopTalentUnlockAll() {
   const draft = shopTalentEnsureDraft();
@@ -334,11 +392,11 @@ function shopTalentUnlockAll() {
   }
   const paid = shopTalentPaid(draft);
   shopSetNotice('已在草稿中解锁全部 ' + (shopTalentNodes().length - 1) + ' 个节点；共记已付 ' + paid + ' 碎片，方案未改。写入前仍可放弃。');
-  shopRender();
+  shopTalentRender();
 }
 function shopTalentPayChange(checked) {
   shopTalentPay = !!checked;
-  shopRender();
+  shopTalentRender();
 }
 function shopTalentSave() {
   const draft = shopTalentEnsureDraft();
@@ -352,7 +410,7 @@ function shopTalentSave() {
     const delta = newPaid - oldPaid;
     if (delta > 0 && Number(shopSave.spire.shards || 0) < delta) {
       shopSetNotice('按正常购买需要 ' + delta + ' 碎片，当前只有 ' + shopSave.spire.shards + '；请关闭“扣除碎片”或先改碎片。');
-      shopRender();
+      shopTalentRender();
       return;
     }
     if (delta !== 0) extra.set = { 'spire.shards': Number(shopSave.spire.shards || 0) - delta };
@@ -391,11 +449,35 @@ function shopTalentNodeListHtml(draft, map, litSet) {
     const atMax = node.kind === 'endless' && rank >= maxRank;
     const gateOk = Number(node.gate || 0) <= best;
     const status = lit ? '已点亮' : owned ? '已解锁' : gateOk ? '未解锁' : '需 ' + node.gate + ' 层';
+    const autoPath = !lit && gateOk ? shopTalentPath(draft, node.id) : null;
+    const dropSet = lit ? shopTalentDropSet(draft, node.id) : [];
+    let relation = '';
+    if (lit) {
+      const extra = dropSet.filter(x => x !== node.id);
+      relation = '<div class="talentRel"><span class="relTag warn">熄灭</span><span class="relChain">' +
+        (extra.length
+          ? '会连带熄灭 ' + extra.length + ' 个后续节点：' + esc(shopTalentNameList(extra, map, 8, '、'))
+          : '只移除本节点，不影响其他已点亮节点') + '</span></div>';
+    } else if (!gateOk) {
+      relation = '<div class="talentRel"><span class="relTag">点亮</span><span class="relChain">需高塔最高层 ≥ ' + esc(node.gate) + ' 才解锁（当前 ' + best + ' 层）</span></div>';
+    } else if (autoPath && autoPath.length > 1) {
+      relation = '<div class="talentRel"><span class="relTag">点亮</span><span class="relChain">将自动点亮 ' + autoPath.length + ' 个节点：' + esc(shopTalentNameList(autoPath, map, 6, ' → ')) + '</span></div>';
+    } else if (autoPath) {
+      relation = '<div class="talentRel"><span class="relTag">点亮</span><span class="relChain">只新增本节点，无额外前置</span></div>';
+    } else {
+      relation = '<div class="talentRel"><span class="relTag">点亮</span><span class="relChain">当前没有可达路径：需先补前置，或被誓约 / 无尽节点阻断</span></div>';
+    }
     let button;
     if (lit) {
-      button = node.kind === 'endless'
-        ? '<button type="button" class="buildRuneChoiceBtn" ' + (atMax ? 'disabled' : '') + ' onclick="shopTalentLevel(\'' + shopAttr(node.id) + '\')">' + (atMax ? '已满级' : '升 1 级') + '</button>'
-        : '<button type="button" class="buildRuneChoiceBtn" onclick="shopTalentDrop(\'' + shopAttr(node.id) + '\')">熄灭</button>';
+      if (node.kind === 'endless') {
+        button = '<span class="talentLevelBtns">' +
+          '<button type="button" class="buildRuneChoiceBtn" ' + (rank <= 1 ? 'disabled' : '') + ' onclick="shopTalentLower(\'' + shopAttr(node.id) + '\')">降 1 级</button>' +
+          '<button type="button" class="buildRuneChoiceBtn" ' + (atMax ? 'disabled' : '') + ' onclick="shopTalentLevel(\'' + shopAttr(node.id) + '\')">' + (atMax ? '已满级' : '升 1 级') + '</button>' +
+          '<button type="button" class="buildRuneChoiceBtn talentDropBtn" onclick="shopTalentDrop(\'' + shopAttr(node.id) + '\')">熄灭</button>' +
+          '</span>';
+      } else {
+        button = '<button type="button" class="buildRuneChoiceBtn talentDropBtn" onclick="shopTalentDrop(\'' + shopAttr(node.id) + '\')">熄灭</button>';
+      }
     } else {
       button = '<button type="button" class="buildRuneChoiceBtn" ' + (gateOk ? '' : 'disabled ') + 'onclick="shopTalentLight(\'' + shopAttr(node.id) + '\')">' + (owned ? '重新点亮' : '点亮') + '</button>';
     }
@@ -407,12 +489,18 @@ function shopTalentNodeListHtml(draft, map, litSet) {
       node.kind === 'endless' ? '等级上限：' + maxRank + ' 级（当前 ' + rank + ' 级）' : '',
       '价格：' + (node.kind === 'endless' ? shopTalentPrice(node) + '（首级）' : node.price) + ' 碎片 · 点数：' + shopTalentPoints(node, rank) + (node.kind === 'endless' ? '（每 5 级 1 点，至少 1）' : ''),
       '效果：' + (shopTalentEffectText(node, rank) || '无'),
-      node.who ? '适用：' + node.who : ''
+      node.who ? '适用：' + node.who : '',
+      '直接相邻：' + ((node.links || []).length ? shopTalentNameList(node.links, map, 99, '、') : '无'),
+      lit
+        ? (dropSet.length > 1 ? '熄灭会连带移除：' + shopTalentNameList(dropSet, map, 99, '、') : '熄灭只移除本节点')
+        : (gateOk
+            ? (autoPath && autoPath.length ? '点亮会自动补齐：' + shopTalentNameList(autoPath, map, 99, ' → ') : '点亮：当前没有可达路径')
+            : '点亮：需先达到高塔最高层 ≥ ' + node.gate)
     ];
     const tip = tipLines.filter(Boolean).join('\n');
     rows.push('<div class="talentRow' + (lit ? ' lit' : '') + '" data-tip-title="' + shopAttr(node.name || node.id) + '" data-tip="' + shopAttr(tip) + '">' +
       '<div class="talentInfo"><div><b>' + esc(node.name || node.label || node.id) + '</b> <small>' + esc(node.id) + ' · ' + esc(branchNames[node.branch] || node.branch || '通用') + ' · ' + esc(shopTalentKindLabel(node)) + (node.gate ? ' · 解锁需最高层 ' + node.gate : '') + '</small></div>' +
-      '<div class="talentEffect">' + esc(shopTalentEffectText(node, rank) || '无效果文本') + '</div></div>' +
+      '<div class="talentEffect">' + esc(shopTalentEffectText(node, rank) || '无效果文本') + '</div>' + relation + '</div>' +
       '<div class="talentAction"><span class="pill' + (lit ? ' on' : '') + '">' + esc(status) + (node.kind === 'endless' && (lit || owned) ? ' Lv.' + rank : '') + '</span> ' + button + '</div></div>');
   }
   return rows.join('') || '<p class="empty">没有匹配的刻纹盘节点。</p>';
@@ -455,10 +543,10 @@ function shopRenderTalents() {
     '<button type="button" onclick="shopTalentDiscard()">放弃草稿 / 重新读取</button> ' +
     '<button type="button" data-tip-title="解锁全部节点" data-tip="' + shopAttr('把 ' + Math.max(0, shopTalentNodes().length - 1) + ' 个可购买节点加入 owned（无尽节点记为 1 级），不修改三个方案，也不自动扣碎片。按正常价格合计 ' + shopTalentUnlockAllCost().toLocaleString('en-US') + ' 已付碎片。') + '" onclick="shopTalentUnlockAll()">解锁全部节点（不动方案）</button> ' +
     '<button type="button" onclick="shopTalentClearPlan()">清空当前方案</button></div>' +
-    '<label class="hint"><input type="checkbox" ' + (shopTalentPay ? 'checked' : '') + ' onchange="shopTalentPayChange(this.checked)"> 写入时按正常购买扣除新增已解锁节点的碎片（不返还；不勾选则直接改档、不扣碎片）</label>' +
+    '<label class="hint"><input type="checkbox" ' + (shopTalentPay ? 'checked' : '') + ' onchange="shopTalentPayChange(this.checked)"> 写入时按草稿与存档的 owned 差额结算角色碎片（新增扣费；降级按差额退回；不勾选则只改档，不扣不退）</label>' +
     (suspicious ? '<div class="buildCapWarn"><div class="hint">提示：当前草稿的已付碎片或点数超过上限，游戏会在下一次可计榜对局把它标记为异常（不影响普通爬塔，但可能影响排行榜）。</div></div>' : '') +
     '</div>';
-  html += '<div class="shopCard"><div class="row"><strong>节点（' + Math.max(0, shopTalentNodes().length - 1) + '）</strong><span class="hint">点击「点亮」会像游戏内一样自动补齐连通路径；「熄灭」只改当前方案，不解锁、不退款。</span></div>' +
+  html += '<div class="shopCard"><div class="row"><strong>节点（' + Math.max(0, shopTalentNodes().length - 1) + '）</strong><span class="hint">每行标出了「点亮会自动补齐哪些节点 / 熄灭会连带移除哪些节点」；连通规则同游戏：从 origin 沿 links 连通，誓约 / 无尽节点不能被路径穿越。降级会同步把 owned 调回对应等级累计价；熄灭只改当前方案，不解锁、不退款。</span></div>' +
     '<div class="shopToolbar"><input id="shopTalentSearch" type="search" value="' + shopAttr(shopTalentSearch) + '" oninput="shopTalentSearchInput(this)" placeholder="搜索节点名 / ID / 效果 / 适用对象"><select id="shopTalentBranch" onchange="shopTalentBranchChange(this.value)">' + branchOptions + '</select></div>' +
     '<div class="talentList" id="shopTalentList">' + shopTalentNodeListHtml(draft, map, litSet) + '</div></div>';
   body.innerHTML = html;
