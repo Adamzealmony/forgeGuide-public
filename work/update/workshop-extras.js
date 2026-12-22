@@ -387,19 +387,31 @@ function shopTalentNodeListHtml(draft, map, litSet) {
     const lit = litSet.has(node.id);
     const owned = Object.prototype.hasOwnProperty.call(draft.owned, node.id);
     const rank = node.kind === 'endless' ? shopTalentRank(draft, node.id, node) : 1;
+    const maxRank = node.kind === 'endless' ? shopTalentMaxRank(node) : 0;
+    const atMax = node.kind === 'endless' && rank >= maxRank;
     const gateOk = Number(node.gate || 0) <= best;
     const status = lit ? '已点亮' : owned ? '已解锁' : gateOk ? '未解锁' : '需 ' + node.gate + ' 层';
     let button;
     if (lit) {
       button = node.kind === 'endless'
-        ? '<button type="button" class="buildRuneChoiceBtn" ' + (rank >= shopTalentMaxRank(node) ? 'disabled' : '') + ' onclick="shopTalentLevel(\'' + shopAttr(node.id) + '\')">升 1 级</button>'
+        ? '<button type="button" class="buildRuneChoiceBtn" ' + (atMax ? 'disabled' : '') + ' onclick="shopTalentLevel(\'' + shopAttr(node.id) + '\')">' + (atMax ? '已满级' : '升 1 级') + '</button>'
         : '<button type="button" class="buildRuneChoiceBtn" onclick="shopTalentDrop(\'' + shopAttr(node.id) + '\')">熄灭</button>';
     } else {
       button = '<button type="button" class="buildRuneChoiceBtn" ' + (gateOk ? '' : 'disabled ') + 'onclick="shopTalentLight(\'' + shopAttr(node.id) + '\')">' + (owned ? '重新点亮' : '点亮') + '</button>';
     }
-    const tip = node.name + '（' + node.id + '）\n分支：' + (branchNames[node.branch] || node.branch || '通用') + '\n类型：' + shopTalentKindLabel(node) + (node.gate ? ' · 最高层门槛 ' + node.gate : '') + '\n价格：' + (node.kind === 'endless' ? shopTalentPrice(node) + '（首级）' : node.price) + ' 碎片 · 点数：' + shopTalentPoints(node, rank) + (node.kind === 'endless' ? '（每 5 级 1 点，至少 1）' : '') + '\n效果：' + (shopTalentEffectText(node, rank) || '无') + (node.who ? '\n适用：' + node.who : '');
+    const tipLines = [
+      node.name + '（' + node.id + '）',
+      '分支：' + (branchNames[node.branch] || node.branch || '通用'),
+      '类型：' + shopTalentKindLabel(node),
+      node.gate ? '解锁条件：高塔最高层 ≥ ' + node.gate + '（不是等级上限）' : '',
+      node.kind === 'endless' ? '等级上限：' + maxRank + ' 级（当前 ' + rank + ' 级）' : '',
+      '价格：' + (node.kind === 'endless' ? shopTalentPrice(node) + '（首级）' : node.price) + ' 碎片 · 点数：' + shopTalentPoints(node, rank) + (node.kind === 'endless' ? '（每 5 级 1 点，至少 1）' : ''),
+      '效果：' + (shopTalentEffectText(node, rank) || '无'),
+      node.who ? '适用：' + node.who : ''
+    ];
+    const tip = tipLines.filter(Boolean).join('\n');
     rows.push('<div class="talentRow' + (lit ? ' lit' : '') + '" data-tip-title="' + shopAttr(node.name || node.id) + '" data-tip="' + shopAttr(tip) + '">' +
-      '<div class="talentInfo"><div><b>' + esc(node.name || node.label || node.id) + '</b> <small>' + esc(node.id) + ' · ' + esc(branchNames[node.branch] || node.branch || '通用') + ' · ' + esc(shopTalentKindLabel(node)) + (node.gate ? ' · 门槛 ' + node.gate : '') + '</small></div>' +
+      '<div class="talentInfo"><div><b>' + esc(node.name || node.label || node.id) + '</b> <small>' + esc(node.id) + ' · ' + esc(branchNames[node.branch] || node.branch || '通用') + ' · ' + esc(shopTalentKindLabel(node)) + (node.gate ? ' · 解锁需最高层 ' + node.gate : '') + '</small></div>' +
       '<div class="talentEffect">' + esc(shopTalentEffectText(node, rank) || '无效果文本') + '</div></div>' +
       '<div class="talentAction"><span class="pill' + (lit ? ' on' : '') + '">' + esc(status) + (node.kind === 'endless' && (lit || owned) ? ' Lv.' + rank : '') + '</span> ' + button + '</div></div>');
   }

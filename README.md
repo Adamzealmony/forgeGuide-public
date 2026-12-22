@@ -1,6 +1,6 @@
 # ForgeGuide
 
-Unofficial offline guide, high-tower workshop and save workbench for **GEARSMITH** on macOS and Windows. The current release, **v1.13.0**, targets **GEARSMITH 1.2.2** (Build 27561033).
+Unofficial offline guide, high-tower workshop and save workbench for **GEARSMITH** on macOS and Windows. The current release, **v1.13.1**, targets **GEARSMITH 1.2.2** (Build 27561033).
 
 The app includes 19 guide pages (runes, legendary gear, weapon unlocks, combo resonances, crests, artifacts, wings, thralls, spire talents, sets, normal equipment, material variants and extra reference pages) and a 13-tab high-tower workshop. It reads your local save, shows the complete loadout including the fifth wing slot, and prepares validated save edits with preview, automatic backup and a read-back check. Worksite features include the Current Build editor, gear/rune forges, Evolution equipment, one-click target builds, Perfect Build templates and the live-backup restore flow.
 
@@ -9,6 +9,10 @@ The app includes 19 guide pages (runes, legendary gear, weapon unlocks, combo re
 ## Download
 
 See the [Releases](https://github.com/Adamzealmony/forgeGuide-public/releases) page for ready-to-use macOS and Windows builds and the feature guide. Release builds may include a generated offline guide snapshot; see the release notes and [NOTICE](NOTICE).
+
+## What changed in v1.13.1
+
+- **Talent board clarity**: at the 40-level cap an endless node now shows a visibly disabled **已满级** button instead of the normal-looking 升 1 级 button. Its tooltip separately shows `解锁条件：高塔最高层 ≥ 60` and `等级上限：40 级`, so the floor gate is no longer confused with the level cap.
 
 ## What changed in v1.13.0 (GEARSMITH 1.2.2)
 
