@@ -892,7 +892,7 @@ function show(){
  (()=>{const rel=data[3].filter(c=>c.a.includes(o.short));return rel.length?'<h2>相关组合共鸣</h2>'+rel.map(c=>link(3,c.k)).join(''):'';})()+
  '<h2>查找对应纹章的符文</h2>'+(data[0].filter(r=>r.a.includes(o.short)).map(r=>link(0,r.k)).join('')||'<p class=hint>没有符文直接带这个纹章。</p>')
  }else if(tab===5){
- html+=sec('基础属性',esc(o.statsText||'—'))+sec('特性',esc(o.trait||'—'))+sec('说明',esc(o.legendText||'—'))+sec('图鉴与获取',esc(o.c))
+ html+=sec('基础属性',esc(o.statsText||'—'))+sec('特性',esc(o.trait||'—'))+guideWeaponBookHtml(o.weaponBook)+sec('说明',esc(o.legendText||'—'))+sec('图鉴与获取',esc(o.c))
  }else if(tab===6){
  html+=sec('基础属性',esc(o.statsText||'—'))+sec('特性',esc(o.trait||'—'))+sec('尾翼效果',esc(o.legendText||'—'))+sec('关联纹章',esc((o.crests||[]).map(crestName).join('、')||'—'))+sec('图鉴与获取',esc(o.c))
  }else if(tab===7){

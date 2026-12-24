@@ -1,6 +1,6 @@
 # ForgeGuide
 
-Unofficial offline guide, high-tower workshop and save workbench for **GEARSMITH** on macOS and Windows. The current release, **v1.14.2**, targets **GEARSMITH 1.3.0** (Build 27623707).
+Unofficial offline guide, high-tower workshop and save workbench for **GEARSMITH** on macOS and Windows. The current release, **v1.14.3**, targets **GEARSMITH 1.3.0** (Build 27623707).
 
 The app includes 19 guide pages (runes, legendary gear, weapon unlocks, combo resonances, crests, artifacts, wings, thralls, spire talents, sets, normal equipment, material variants and extra reference pages) and a 13-tab high-tower workshop. It reads your local save, shows the complete loadout including the fifth wing slot, and prepares validated save edits with preview, automatic backup and a read-back check. Worksite features include the Current Build editor, gear/rune forges, Evolution equipment, one-click target builds, Perfect Build templates and the live-backup restore flow.
 
@@ -9,6 +9,11 @@ The app includes 19 guide pages (runes, legendary gear, weapon unlocks, combo re
 ## Download
 
 See the [Releases](https://github.com/Adamzealmony/forgeGuide-public/releases) page for ready-to-use macOS and Windows builds and the feature guide. Release builds may include a generated offline guide snapshot; see the release notes and [NOTICE](NOTICE).
+
+## What changed in v1.14.3
+
+- **Fix: 神器 (artifact) guide detail now shows its WeaponBook 武器特性**. v1.14.2 added the data to the artifact rows but the artifact tab uses its own detail branch and was not rendering it. 神器 → 幻灵法器 (e.g. 冥王权杖) now shows 点名 (+40% damage; when it dies charge and skill cooldown −1.5 s).
+- 普通装备 / 材质变体 detail paths were verified in a headless-browser regression (29 checks in `verify_rune_branches.mjs`).
 
 ## What changed in v1.14.2
 
