@@ -1,6 +1,6 @@
 # ForgeGuide
 
-Unofficial offline guide, high-tower workshop and save workbench for **GEARSMITH** on macOS and Windows. The current release, **v1.14.1**, targets **GEARSMITH 1.3.0** (Build 27623707).
+Unofficial offline guide, high-tower workshop and save workbench for **GEARSMITH** on macOS and Windows. The current release, **v1.14.2**, targets **GEARSMITH 1.3.0** (Build 27623707).
 
 The app includes 19 guide pages (runes, legendary gear, weapon unlocks, combo resonances, crests, artifacts, wings, thralls, spire talents, sets, normal equipment, material variants and extra reference pages) and a 13-tab high-tower workshop. It reads your local save, shows the complete loadout including the fifth wing slot, and prepares validated save edits with preview, automatic backup and a read-back check. Worksite features include the Current Build editor, gear/rune forges, Evolution equipment, one-click target builds, Perfect Build templates and the live-backup restore flow.
 
@@ -9,6 +9,11 @@ The app includes 19 guide pages (runes, legendary gear, weapon unlocks, combo re
 ## Download
 
 See the [Releases](https://github.com/Adamzealmony/forgeGuide-public/releases) page for ready-to-use macOS and Windows builds and the feature guide. Release builds may include a generated offline guide snapshot; see the release notes and [NOTICE](NOTICE).
+
+## What changed in v1.14.2
+
+- **Weapon-line 武器特性 across all guide weapon tabs**: 普通装备 (64 weapon rows), 材质变体 (384) and 神器 (18) now show the same WeaponBook 武器特性 section that was added for 武器解锁 and 传说装备 in v1.14.1.
+- Fixes the detail renderer for the extra guide tabs so WeaponBook rows appear there too; searching 点名/冷却 already worked from the shared index.
 
 ## What changed in v1.14.1
 

@@ -913,6 +913,7 @@ function show(){
  if(o.d)html+=sec('图鉴说明',esc(o.d));
  if(o.statsText&&o.statsText!=='—')html+=sec('属性 / 数值',esc(o.statsText));
  if(o.trait)html+=sec('特性',esc(o.trait));
+ html+=guideWeaponBookHtml(o.weaponBook);
  if(o.legendText)html+=sec('说明',esc(o.legendText));
  if(o.crests&&o.crests.length)html+=sec('关联纹章',esc(o.crests.map(crestName).join('、')));
  if(o.effects&&o.effects.length)html+=sec('效果',o.effects.map(x=>typeof x==='string'?'<p>'+esc(x)+'</p>':'<p><mark>'+esc(x.gradeName||'')+'</mark> '+esc(x.text||'')+'</p>').join(''));

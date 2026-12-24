@@ -40,14 +40,18 @@ def _extra_guide_groups(catalog):
     # 5. Artifacts (19 loadable bases)
     arts = []
     for key, item in (catalog.get("artifacts") or {}).items():
-        arts.append({
+        row = {
             "k": key, "n": item.get("n") or key, "g": item.get("kindName") or "神器",
             "type": "神器", "a": [],
             "d": (item.get("trait") or "") + ("；" if item.get("trait") and item.get("legendText") else "") + (item.get("legendText") or ""),
             "c": "神器底材 · 装备工坊勾选「显示神器底材」；高塔神器铸造/黑铁砧",
             "statsText": _stats_text(item.get("baseStats")), "trait": item.get("trait") or "",
             "legendText": item.get("legendText") or "", "section": "artifact",
-        })
+        }
+        book = (catalog.get("weaponBook") or {}).get(item.get("kind") or "")
+        if book:
+            row["weaponBook"] = book
+        arts.append(row)
     groups.append(arts)
     # 6. Wings (43)
     wings = []
@@ -176,6 +180,9 @@ def _extra_guide_groups(catalog):
             "trait": item.get("trait") or "",
             "section": "variant" if is_variant else "normal",
         }
+        book = (catalog.get("weaponBook") or {}).get(item.get("kind") or "")
+        if book:
+            row["weaponBook"] = book
         if is_variant:
             base_key = item.get("of") or key
             base_name = ((catalog.get("items") or {}).get(base_key) or {}).get("n") or base_key
