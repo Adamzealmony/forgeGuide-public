@@ -1,6 +1,6 @@
 # ForgeGuide
 
-Unofficial offline guide, high-tower workshop and save workbench for **GEARSMITH** on macOS and Windows. The current release, **v1.14.0**, targets **GEARSMITH 1.3.0** (Build 27623707).
+Unofficial offline guide, high-tower workshop and save workbench for **GEARSMITH** on macOS and Windows. The current release, **v1.14.1**, targets **GEARSMITH 1.3.0** (Build 27623707).
 
 The app includes 19 guide pages (runes, legendary gear, weapon unlocks, combo resonances, crests, artifacts, wings, thralls, spire talents, sets, normal equipment, material variants and extra reference pages) and a 13-tab high-tower workshop. It reads your local save, shows the complete loadout including the fifth wing slot, and prepares validated save edits with preview, automatic backup and a read-back check. Worksite features include the Current Build editor, gear/rune forges, Evolution equipment, one-click target builds, Perfect Build templates and the live-backup restore flow.
 
@@ -9,6 +9,12 @@ The app includes 19 guide pages (runes, legendary gear, weapon unlocks, combo re
 ## Download
 
 See the [Releases](https://github.com/Adamzealmony/forgeGuide-public/releases) page for ready-to-use macOS and Windows builds and the feature guide. Release builds may include a generated offline guide snapshot; see the release notes and [NOTICE](NOTICE).
+
+## What changed in v1.14.1
+
+- **Weapon-line 武器特性 (WeaponBook)**: the guide and workshop now show the game's per-weapon-line mechanics in addition to each item's own trait. Example: 幻灵法器's **点名** — a marked enemy takes +40% damage, and when it dies both charge and skill cooldown drop by 1.5 seconds.
+- The 26 active weapon lines with a WeaponBook entry are generated from the 1.3.0 `scripts/meta/weapon_book.gdc`, Balance tables and the zh translation table (no hard-coded prose). They appear in 图鉴 → 武器解锁 / 传说装备 details, gear cards, Current Build, the base drawer and Perfect Build, and the text is included in search (`点名`, `冷却`…).
+- Data pipeline fix: the PCK reader now extracts `weapon_book.gdc`, and `catalog.weaponBook` + `fresh` rows carry the new data (fan / furnace have no WeaponBook entry in the game; horn is retired).
 
 ## What changed in v1.14.0 (GEARSMITH 1.3.0)
 

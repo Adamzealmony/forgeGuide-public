@@ -813,7 +813,24 @@ function guideComboProgressHtml(o){
  }
  return '<h2>当前进度</h2>'+rows+'<p class=hint>'+(missing?'还差 '+missing+' 枚。':'已满足条件。')+'</p>'
 }
-data.forEach((group,i)=>group.forEach(o=>{o.tab=i;o.idx=norm([o.n,o.k,o.vol,o.g,o.d,o.c,o.extra,o.type,o.trait,o.statsText,o.legendText,o.branch,o.branchName,...(o.a||[]),...(o.crests||[]),...(o.crests||[]).map(crestName)].join('|'))}))
+function guideWeaponBookOf(o){
+ if(o&&o.weaponBook)return o.weaponBook
+ const line=o&&(o.line||o.k)
+ if(!line)return null
+ const row=(data[2]||[]).find(x=>x.k===line)
+ return row&&row.weaponBook||null
+}
+function guideWeaponBookHtml(book){
+ if(!book||!book.rows||!book.rows.length)return ''
+ let html='<h2>武器特性</h2>'+(book.intro?'<p class=hint>'+esc(book.intro)+'</p>':'')
+ html+=book.rows.map(r=>'<p><b>'+esc(r.title)+'</b>：'+esc(r.text)+(r.time?' <span class=hint>'+esc(r.time)+'</span>':'')+'</p>').join('')
+ return html
+}
+data.forEach((group,i)=>group.forEach(o=>{
+ o.tab=i
+ const gb=guideWeaponBookOf(o), bookText=gb&&gb.rows?gb.rows.map(r=>r.title+' '+r.text).join(' '):''
+ o.idx=norm([o.n,o.k,o.vol,o.g,o.d,o.c,o.extra,o.type,o.trait,o.statsText,o.legendText,o.branch,o.branchName,bookText,...(o.a||[]),...(o.crests||[]),...(o.crests||[]).map(crestName)].join('|'))
+}))
 const crest=el('crest')
 function fgImeComposing(e){return !!(e&&(e.isComposing||e.keyCode===229))}
 let source='2026-12-14 存档快照'
@@ -864,7 +881,7 @@ function show(){
  else html+='<h2>符文分支</h2><p class=hint>此符文不带符文分支，不计入纹章 4/6 件的分支选择。</p>'
  }else if(tab===1){
  if(o.statsText&&o.statsText!=='—')html+=sec('基础属性',esc(o.statsText));
- html+=sec('传说效果',esc(o.d))+(o.trait?sec('基础特性',esc(o.trait)):'')+sec('图鉴与获取',o.c)
+ html+=sec('传说效果',esc(o.d))+(o.trait?sec('基础特性',esc(o.trait)):'')+guideWeaponBookHtml(guideWeaponBookOf(o))+sec('图鉴与获取',o.c)
  if(o.line)html+=sec('传说开局',o.ok?'可以。出征中拾取后，在对应武器线花 3 余烬解锁传说节点。':'不计入这条武器线的传说开局。')+link(2,o.line)
  }else if(tab===3){
  const f=o.record||(o.g==='已探索'?{run:13,count:1}:null)
@@ -886,7 +903,7 @@ function show(){
  }else if(tab===9){
  html+='<h2>2/3/4 件效果</h2>'+Object.entries(o.tiers||{}).map(([k,v])=>'<h2>'+esc(k)+' 件</h2><p>'+esc((v&&v.text)||'')+'</p>').join('')+sec('基础属性',esc(o.statsText||'—'))+sec('材料与部位',esc(o.c))
  }else if(tab===2){
- html+=sec('武器线开放条件',o.c)+sec('基础 → 进阶',o.d)+'<p class=hint>进阶需 3 余烬。锻造三级依次需 2、2、3 余烬。</p>'+sec('传说开局','出征中实际获得下列任意一件，再用 3 余烬解锁传说节点。只进入掉落池还不够。')+o.ids.map(k=>link(1,k)).join('')
+ html+=sec('武器线开放条件',o.c)+guideWeaponBookHtml(o.weaponBook)+sec('基础 → 进阶',o.d)+'<p class=hint>进阶需 3 余烬。锻造三级依次需 2、2、3 余烬。</p>'+sec('传说开局','出征中实际获得下列任意一件，再用 3 余烬解锁传说节点。只进入掉落池还不够。')+o.ids.map(k=>link(1,k)).join('')
  let legendRows=o.ids.map(k=>data[1].find(x=>x.k===k)).filter(Boolean);
  if(legendRows.length)html+='<h2>传说武器基础属性</h2>'+legendRows.map(x=>'<p><b>'+esc(x.n)+'</b>：'+esc(x.statsText||'—')+'</p>').join('');
  let gearRows=String(o.extra||'').split(' ').filter(Boolean).map(k=>{for(const g of data){const r=g.find(x=>x.k===k);if(r)return r;}return null;}).filter(Boolean);

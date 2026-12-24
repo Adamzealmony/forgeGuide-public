@@ -507,10 +507,18 @@ function shopItemSpecialEffectText(item) {
   const label = item.legend ? '传说效果' : (item.slot === 'wings' ? '尾翼效果' : (item.hidden ? '神器效果' : '特殊效果'));
   return label + '：' + item.legendText;
 }
+function shopWeaponBookText(item) {
+  const kind = typeof item === 'string' ? item : (item && item.kind) || '';
+  const book = kind && shopCatalog && shopCatalog.weaponBook ? shopCatalog.weaponBook[kind] : null;
+  if (!book || !book.rows || !book.rows.length) return '';
+  return book.rows.map(row => row.title + '：' + row.text).join('；');
+}
 function shopItemEffectSummary(item) {
   if (!item) return '';
   const parts = [];
   if (item.trait) parts.push('特性：' + item.trait);
+  const book = shopWeaponBookText(item);
+  if (book) parts.push('武器特性：' + book);
   const special = shopItemSpecialEffectText(item);
   if (special) parts.push(special);
   return parts.join('；');
@@ -1469,7 +1477,7 @@ function shopBaseDrawerFiltered() {
     const item = row.item || {};
     return norm([
       row.name, row.key, item.n || '', item.kindName || '', item.kind || '',
-      item.trait || '', item.legendText || '', row.detail || '', row.effect || '',
+      item.trait || '', shopWeaponBookText(item), item.legendText || '', row.detail || '', row.effect || '',
       shopBaseStatsText(item), (row.badges || []).join(' '), shopBaseDrawerCrestNames(row).join(' '),
     ].join('|')).includes(query);
   });

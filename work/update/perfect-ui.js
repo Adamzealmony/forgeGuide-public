@@ -1226,7 +1226,7 @@ function shopPerfectBaseSearchHtml(gi, state, calc) {
     const current = row.key === currentKey;
     const stats = shopBaseStatsText(row.item);
     return '<tr' + (current ? ' class="on"' : '') + '><td title="' +
-      shopAttr([row.item.kindName, row.item.trait, row.item.legendText].filter(Boolean).join("\n")) + '">' +
+      shopAttr([row.item.kindName, row.item.trait, (typeof shopWeaponBookText === "function" ? shopWeaponBookText(row.item) : ""), row.item.legendText].filter(Boolean).join("\n")) + '">' +
       '<b>' + esc(row.item.n) + '</b><br><small>' + esc(row.item.kindName || "") + (row.item.legend ? " · 传说" : "") + (artifacts[row.key] ? " · 神器" : "") +
       (stats ? '<br>基础属性：' + esc(stats) : '') + '</small></td>' +
       '<td>' + shopPerfectFmt(row.scenarioDps, 0) + '</td>' +
@@ -2545,7 +2545,7 @@ function shopPerfectGearEditorHtml(gi, state, calc, levelByRune, triggerByRune) 
   if (item) {
     const stats = shopBaseStatsText(item);
     if (stats) html += '<div class="hint">基础属性：' + esc(stats) + '</div>';
-    const hint = [item.trait, item.legendText].filter(Boolean).join("；");
+    const hint = [item.trait, (typeof shopWeaponBookText === "function" ? shopWeaponBookText(item) : ""), item.legendText].filter(Boolean).join("；");
     if (hint) html += '<div class="hint">' + esc(hint) + '</div>';
   }
   html += '<div class="perfectField"><span>词条（生效 ' + owedLines + ' / 共 6 条）</span>';

@@ -22,7 +22,7 @@ from pathlib import Path
 RUNTIME_PATTERN = re.compile(
     r"^(?:i18n/strings\.zh\.translation|project\.binary|"
     r"scripts/(?:data|meta)/(?:crest_catalog|gem_catalog|hidden_weapons|"
-    r"item_catalog|weapon_lines|meta_progress|forge_build|character_passives)\.gdc|"
+    r"item_catalog|weapon_lines|meta_progress|forge_build|character_passives|weapon_book)\.gdc|"
     r"scripts/hero/characters/characters\.gdc|"
     r"scripts/spire/(?:spire_affixes|spire_bases|spire_gear|spire_runes|spire_molds|spire_sets|spire_stones)\.gdc|"
     r"scripts/combat/gem_engine\.gdc|"

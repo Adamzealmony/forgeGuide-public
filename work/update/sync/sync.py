@@ -20,6 +20,7 @@ import pck
 import spire_catalog
 import spire_rules
 import tr as guide_tr
+import weapon_book
 
 MAC_PCK = (
     Path.home()
@@ -142,6 +143,7 @@ def collect(pck_path=None, backend="auto", node_path=None, include_catalog=True)
             "weapon_lines",
             "meta_progress",
             "gem_engine",
+            "weapon_book",
         ):
             parsed[name] = gdc_parse.parse_bytes((work / (name + ".gdc")).read_bytes())
 
@@ -402,6 +404,16 @@ def collect(pck_path=None, backend="auto", node_path=None, include_catalog=True)
                 _merge_static_catalog_extras(result["catalog"])
                 _attach_rune_choices(result["catalog"], D[0])
                 _attach_rune_branches(result["catalog"], D[0])
+                book = weapon_book.build_weapon_book(
+                    parsed["weapon_book"], parsed["weapon_lines"], balance_q, tr_fn
+                )
+                result["catalog"]["weaponBook"] = book
+                for group in (result["groups"][1], result["groups"][2]):
+                    for row in group:
+                        line = row.get("line") if group is result["groups"][1] else row.get("k")
+                        info = book.get(line) if line else None
+                        if info:
+                            row["weaponBook"] = info
             except Exception as exc:
                 result["catalogError"] = "%s: %s" % (type(exc).__name__, exc)
         return result

@@ -18,6 +18,7 @@ function installData(payload){
  // predates the generated base-stat text; keep the embedded stat label
  // (and other display-only columns) when the same item is refreshed.
  if(prior&&prior.statsText&&!o.statsText)o.statsText=prior.statsText
+ if(prior&&prior.weaponBook&&!o.weaponBook)o.weaponBook=prior.weaponBook
  if(prior&&prior.branchName&&!o.branchName){o.branch=prior.branch;o.branchName=prior.branchName;o.branchCrest=prior.branchCrest}
  o.tab=i;o.idx=norm([o.n,o.k,o.vol,o.g,o.d,o.c,o.extra,o.type,o.trait,o.statsText,o.branch,o.branchName,...o.a].join('|'))
  }
