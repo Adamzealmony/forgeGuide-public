@@ -126,7 +126,7 @@ def _extra_guide_groups(catalog):
             "effects": ebg, "section": "rune",
         })
     groups.append(thrall_rows)
-    # 8. Etching Board (395 nodes)
+    # 8. Etching Board (415 nodes)
     talents = catalog.get("talents") or {}
     branch_names = {b.get("id"): b.get("name") or b.get("id") for b in (talents.get("branches") or [])}
     kind_names = {"origin": "起点", "small": "小节点", "notable": "中节点", "strong": "强化节点", "key": "核心节点", "endless": "无尽节点", "bridge": "桥接节点"}

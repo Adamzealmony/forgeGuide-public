@@ -173,7 +173,7 @@ function shopPerfectEnhanceCap(gear) {
 }
 function shopPerfectRuleVersion() {
   const catalog = shopPerfectCatalog();
-  return (catalog && catalog.version) || "1.2.2";
+  return (catalog && catalog.version) || "1.3.0";
 }
 function shopPerfectWingRules() {
   const rules = shopPerfectSpire().wingRules;

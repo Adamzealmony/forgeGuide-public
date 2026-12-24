@@ -198,7 +198,7 @@ function shopRuleNumber(name, fallback) {
   return Number.isFinite(n) ? n : fallback;
 }
 function shopRuleVersion() {
-  return (shopCatalog && shopCatalog.version) || '1.2.2';
+  return (shopCatalog && shopCatalog.version) || '1.3.0';
 }
 function shopRollMin() {
   const roll = shopRule('roll', [0.5, 1.2]);

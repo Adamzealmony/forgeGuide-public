@@ -508,7 +508,7 @@ function shopTalentNodeListHtml(draft, map, litSet) {
 function shopRenderTalents() {
   const body = el('shopBody');
   if (!shopCatalog || !shopSave || !shopSave.ok) { body.innerHTML = '<p class="empty">正在读取工坊数据…</p>'; return; }
-  if (!shopTalentDoc()) { body.innerHTML = '<div class="shopCard"><div class="hint">刻纹盘</div><p class="empty">当前工坊目录没有 ' + esc((shopCatalog && shopCatalog.version) || '1.2.2') + ' 刻纹盘节点数据。</p></div>'; return; }
+  if (!shopTalentDoc()) { body.innerHTML = '<div class="shopCard"><div class="hint">刻纹盘</div><p class="empty">当前工坊目录没有 ' + esc((shopCatalog && shopCatalog.version) || '1.3.0') + ' 刻纹盘节点数据。</p></div>'; return; }
   const draft = shopTalentEnsureDraft();
   if (!draft) { body.innerHTML = '<p class="empty">正在读取刻纹盘…</p>'; return; }
   const map = shopTalentNodeMap();
@@ -530,7 +530,7 @@ function shopRenderTalents() {
     return '<button type="button" class="buildStrategy' + (draft.plan === i ? ' on' : '') + '" onclick="shopTalentChangePlan(' + i + ')">方案 ' + (i + 1) + ' · ' + s.used + '/' + total + ' 点</button>';
   }).join(' ');
   const writeDisabled = shopBusy || shopWriteBlocked();
-  let html = '<div class="shopCard"><div class="hint">刻纹盘 · 蚀刻板（' + esc((shopCatalog && shopCatalog.version) || '1.2.2') + '）</div>' +
+  let html = '<div class="shopCard"><div class="hint">刻纹盘 · 蚀刻板（' + esc((shopCatalog && shopCatalog.version) || '1.3.0') + '）</div>' +
     '<div class="hint">这里只改 <code>[spire] talents</code> 的 owned / plan / plans / repeat 四键；点数、誓约和属性由游戏读取后重新计算。草稿需要点击「写入刻纹盘」才会保存。刻纹盘在游戏内战斗中途会锁定，请先结束当前爬塔再写入。</div>' +
     '<div class="shopKv"><span>当前方案</span><b>方案 ' + (draft.plan + 1) + '</b>' +
     '<span>刻纹点</span><b>' + used + ' / ' + total + '</b>' +
@@ -2260,7 +2260,7 @@ function shopRenderLooks() {
   const body = el('shopBody');
   if (!shopSave || !shopSave.ok) { body.innerHTML = '<p class="empty">正在读取工坊数据…</p>'; return; }
   const doc = shopLookDoc();
-  if (!doc) { body.innerHTML = '<div class="shopCard"><div class="hint">角色与外观</div><p class="empty">当前工坊目录没有 ' + esc((shopCatalog && shopCatalog.version) || '1.2.2') + ' 外观/角色数据。</p></div>'; return; }
+  if (!doc) { body.innerHTML = '<div class="shopCard"><div class="hint">角色与外观</div><p class="empty">当前工坊目录没有 ' + esc((shopCatalog && shopCatalog.version) || '1.3.0') + ' 外观/角色数据。</p></div>'; return; }
   const draft = shopLookEnsureDraft();
   if (!draft) { body.innerHTML = '<p class="empty">正在读取角色与外观…</p>'; return; }
   const rows = shopLookDocRows();
@@ -2438,7 +2438,7 @@ function shopRenderThrone() {
   const trophy = shopSave.throne && shopSave.throne.trophy;
   const trophyText = trophy && typeof trophy === 'object' && Object.keys(trophy).length ? JSON.stringify(trophy) : '（空）';
   let html = '<div class="shopCard"><div class="hint">灰烬王座 · Ashen Throne</div>' +
-    '<div class="hint">' + esc((shopCatalog && shopCatalog.version) || '1.2.2') + ' 正常流程：<code>throne_top = max(open, 1 if hell_cleared else 0)</code>，最多 5 阶；开启出战（<code>on=true</code>）时游戏会要求当前难度为地狱，并把当前阶限制在已开放范围内。这里保存 <code>on=true</code> 时会像游戏内一样同时把当前难度设为地狱（需要已开放地狱）。</div>' +
+    '<div class="hint">' + esc((shopCatalog && shopCatalog.version) || '1.3.0') + ' 正常流程：<code>throne_top = max(open, 1 if hell_cleared else 0)</code>，最多 5 阶；开启出战（<code>on=true</code>）时游戏会要求当前难度为地狱，并把当前阶限制在已开放范围内。这里保存 <code>on=true</code> 时会像游戏内一样同时把当前难度设为地狱（需要已开放地狱）。</div>' +
     '<div class="shopKv"><span>当前王座开放</span><b>' + top + ' / 5 阶</b><span>当前难度</span><b>' + (tier === 3 ? '地狱' : '非地狱（tier_pick=' + esc(tier) + '）') + '</b>' +
     '<span>出战</span><b>' + (draft.on ? '开启（第 ' + draft.step + ' 阶）' : '关闭') + '</b><span>最高通关</span><b>第 ' + draft.best_step + ' 阶 · ' + draft.best_stars + ' 星</b></div>' +
     '<div class="metaGrid">' +
@@ -2453,7 +2453,7 @@ function shopRenderThrone() {
     '</div>' +
     '<div class="hint">trophy（只读保留）：<code>' + esc(trophyText) + '</code></div>' +
     '<div class="shopActions"><button type="button" ' + (disabled ? 'disabled' : '') + ' onclick="shopThroneSave()">写入灰烬王座</button> <button type="button" onclick="shopThroneDiscard()">放弃草稿 / 重新读取</button></div></div>';
-  html += '<div class="shopCard"><div class="row"><strong>护符发现（[charms] open）</strong><span class="hint">仅用于记录/同步已发现护符；' + esc((shopCatalog && shopCatalog.version) || '1.2.2') + ' 所有护符 unlock=0，这个列表目前不改变战斗效果。</span></div><div class="lookGrid">';
+  html += '<div class="shopCard"><div class="row"><strong>护符发现（[charms] open）</strong><span class="hint">仅用于记录/同步已发现护符；' + esc((shopCatalog && shopCatalog.version) || '1.3.0') + ' 所有护符 unlock=0，这个列表目前不改变战斗效果。</span></div><div class="lookGrid">';
   for (const [id, name] of SHOP_CHARMS) {
     html += '<div class="lookItem"><div><b>' + esc(name) + '</b> <small>' + esc(id) + '</small></div><label class="metaInline"><input type="checkbox" ' + (draft.charms.includes(id) ? 'checked ' : '') + 'onchange="shopThroneToggleCharm(\'' + shopAttr(id) + '\')"> 已发现</label></div>';
   }

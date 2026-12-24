@@ -1,6 +1,6 @@
 # ForgeGuide
 
-Unofficial offline guide, high-tower workshop and save workbench for **GEARSMITH** on macOS and Windows. The current release, **v1.13.2**, targets **GEARSMITH 1.2.2** (Build 27561033).
+Unofficial offline guide, high-tower workshop and save workbench for **GEARSMITH** on macOS and Windows. The current release, **v1.14.0**, targets **GEARSMITH 1.3.0** (Build 27623707).
 
 The app includes 19 guide pages (runes, legendary gear, weapon unlocks, combo resonances, crests, artifacts, wings, thralls, spire talents, sets, normal equipment, material variants and extra reference pages) and a 13-tab high-tower workshop. It reads your local save, shows the complete loadout including the fifth wing slot, and prepares validated save edits with preview, automatic backup and a read-back check. Worksite features include the Current Build editor, gear/rune forges, Evolution equipment, one-click target builds, Perfect Build templates and the live-backup restore flow.
 
@@ -9,6 +9,15 @@ The app includes 19 guide pages (runes, legendary gear, weapon unlocks, combo re
 ## Download
 
 See the [Releases](https://github.com/Adamzealmony/forgeGuide-public/releases) page for ready-to-use macOS and Windows builds and the feature guide. Release builds may include a generated offline guide snapshot; see the release notes and [NOTICE](NOTICE).
+
+## What changed in v1.14.0 (GEARSMITH 1.3.0)
+
+- **GEARSMITH 1.3.0 support**: refreshed the bundled guide and workshop snapshot to 1.3.0: 1,265 runes, 136 legendary items, 28 weapon unlocks, 85 combo resonances, 47 crests, 19 artifacts, 43 wings, 10 thralls + 4 boss thralls + 26 thrall runes, **415 talent nodes** and 6 sets. 14 old legendary descriptions were rewritten.
+- **Four new weapon lines**: gauntlet (拳套), quarterstaff (长棍), dual_blades (双刀) and sniper (狙击枪), with 4 new legendary weapons (远雷, 冠军拳套, 千钧棍, 旋锋双刃), **60 new equipment items** (normal/advanced bases, six material variants each and the legend) and 8 new weapon looks. Normal equipment rises to 93 entries, material variants to 558.
+- **Workshop rules**: the new weapon classes, ranged/melee classification, plain damage/rate, strike share and combo-hit tables are filled from the 1.3.0 catalog; line damage changed for tome (1.34), chakram (1.5) and poker (1.32). All of them feed Perfect Build and the one-click planner automatically.
+- **Talent board**: 395 → 415 nodes (gate/1/2/A/B for each of the four new lines). The weapon ring goes from 24 to 28 branches, so every weapon node's position, ring neighbours, main-branch links, depth and parents were recomputed. Prices and the endless table are unchanged. The 1.3.0 NOTABLES table has no A/B entries for the new lines, so those 8 nodes correctly stay at empty names and effects (no invented text).
+- **Save compatibility**: 1.3.0 keeps the same schema counters and is now in the verified write table. The new `spire.curve`, `spire.imprints`, `spire.stall`, `spire.start_cap` and `charms.out` fields are preserved as-is but do not have dedicated editors yet. Existing 1.2.2 systems remain read-only-safe.
+- **Checks**: a new 1.3.0 data/rule regression test, updated 415-node/compat expectations and a self-contained debug-spire fixture (no external evidence directory needed) are included.
 
 ## What changed in v1.13.2
 

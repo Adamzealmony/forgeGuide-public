@@ -45,6 +45,11 @@ SEMANTIC_RULES["1.2.1"] = dict(SEMANTIC_RULES["1.2.0"])
 # BASE_CRIT_DAMAGE=150.0, MAX_DAMAGE_REDUCTION=40.0 in game_state.gdc).
 # Confirm the script constants on every game update before registering here.
 SEMANTIC_RULES["1.2.2"] = dict(SEMANTIC_RULES["1.2.1"])
+# 1.3.0 (Build 27623707) keeps the 1.2.2 Apex +10 / crest10 thresholds, all
+# four rune effect ids, and the GameState base combat constants
+# (BASE_CRIT_CHANCE=5.0, BASE_CRIT_DAMAGE=150.0, MAX_DAMAGE_REDUCTION=40.0).
+# Verified against the token dump of the 1.3.0 scripts.
+SEMANTIC_RULES["1.3.0"] = dict(SEMANTIC_RULES["1.2.2"])
 # Fields every registered version must provide explicitly.  The old
 # ``SEMANTIC_RULES.get(version, {})`` + ``setdefault("apexMinEnhance", 4)``
 # path silently produced 1.1.x values for any new version whose rules had not

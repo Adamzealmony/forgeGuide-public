@@ -13,7 +13,7 @@ function shopBdSlotIds() {
 }
 
 function shopBdVersionLabel() {
-  return (shopCatalog && shopCatalog.version) || '1.2.2';
+  return (shopCatalog && shopCatalog.version) || '1.3.0';
 }
 
 function shopBdRarityName(value) {

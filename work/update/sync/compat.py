@@ -45,6 +45,15 @@ SAVE_SCHEMAS = {
         "legacy": {"save_version": 1, "lines_version": 3, "embers_version": 2},
         "spire": {"version": 1},
     },
+    # 1.3.0 keeps the same four schema counters.  It adds [spire] curve /
+    # imprints / stall / start_cap and [charms] out; unknown keys are kept
+    # verbatim by apply_spec and checked by verify_new_text.  Register after
+    # the round-trip check in verify_121_backend.py; the 1.3.0 catalog
+    # (4 new weapon lines, 60 new items, 415 talent nodes) is required too.
+    "1.3.0": {
+        "legacy": {"save_version": 1, "lines_version": 3, "embers_version": 2},
+        "spire": {"version": 1},
+    },
 }
 
 _TOP_FIELDS = (
