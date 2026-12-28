@@ -1,6 +1,6 @@
 # ForgeGuide
 
-Unofficial offline guide, high-tower workshop and save workbench for **GEARSMITH** on macOS and Windows. The current release, **v1.15.0**, targets **GEARSMITH 1.3.1** (Build 27672411).
+Unofficial offline guide, high-tower workshop and save workbench for **GEARSMITH** on macOS and Windows. The current release, **v1.15.1**, targets **GEARSMITH 1.3.1** (Build 27672411).
 
 The app includes 19 guide pages (runes, legendary gear, weapon unlocks, combo resonances, crests, artifacts, wings, thralls, spire talents, sets, normal equipment, material variants and extra reference pages) and a 13-tab high-tower workshop. It reads your local save, shows the complete loadout including the fifth wing slot, and prepares validated save edits with preview, automatic backup and a read-back check. Worksite features include the Current Build editor, gear/rune forges, Evolution equipment, one-click target builds, Perfect Build templates and the live-backup restore flow.
 
@@ -9,6 +9,12 @@ The app includes 19 guide pages (runes, legendary gear, weapon unlocks, combo re
 ## Download
 
 See the [Releases](https://github.com/Adamzealmony/forgeGuide-public/releases) page for ready-to-use macOS and Windows builds and the feature guide. Release builds may include a generated offline guide snapshot; see the release notes and [NOTICE](NOTICE).
+
+## What changed in v1.15.1
+
+- **魂仓镰刀 main weapon changed to 音爆长鞭 (`soundbreaker`)** — a 5-socket artifact with no reload. It replaces `twin_roar` in the preset. The weapon lines follow the current live build: **4 attack speed + 2 attack reach**.
+- The scythe arc follows weapon damage, so the estimate is unchanged in percent terms (18%/layer, 4.95%/layer, 10.9× at 200 layers, 42,891.5% / 1,998× weapon damage at 200 / 1000 layers). Per-hit weapon damage is 128.0 vs 137.1 for Twin Roar (about 6.6% less). The ordinary-attack DPS model is much lower (287.38 vs 1661.8 for the earlier line setup) because the whip's plainRate/combat sequence differs from the furnace gun; that number is not the Harvest arc.
+- The preset keeps the same 14 runes, 4 bloodmoon pieces + wing, all four `apex_amplify` and the 7 Hunt / 6 Swarm vote split.
 
 ## What changed in v1.15.0 (GEARSMITH 1.3.1)
 
