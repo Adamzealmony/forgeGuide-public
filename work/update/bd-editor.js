@@ -13,7 +13,7 @@ function shopBdSlotIds() {
 }
 
 function shopBdVersionLabel() {
-  return (shopCatalog && shopCatalog.version) || '1.3.0';
+  return (shopCatalog && shopCatalog.version) || '1.3.1';
 }
 
 function shopBdRarityName(value) {
@@ -640,7 +640,7 @@ function shopRenderBd() {
     '<span>角色 <b>' + esc((ch && (ch.n || ch.id)) || '未选择') + '</b></span></div>' +
     '<details class="hint"><summary>' + esc(shopBdVersionLabel()) + ' 装备等级 / 分类速查（可展开）</summary>' +
     '<p>高塔装备同时存在两套容易混淆的刻度：<b>品质 grade</b> 0–4「普通 / 精良 / 稀有 / 史诗 / 传说」（存档里 spire.gear 使用的就是它）与 <b>稀有度 rarity</b> 0–4「普通 / 精良 / 稀有 / 史诗 / 神话」（锻造 / 展示柜 / 进化装备使用，最高是神话「红装」）。锻造装备另有 <b>等级 level</b> 0–10 和 <b>evo</b> 进化字段。本页按实际字段展示 rarety/level/evo，编辑时原样保留这些字段；不会把它们当成 grade 的第 6 档。</p>' +
-    '<p>当前 ' + esc(shopBdVersionLabel()) + ' 数据中，神器（隐藏底材）仍是 20 个隐藏武器（19 个可载入神器 + 被 supporter 排除的 debug_wand），<b>全部是 weapon，没有任何头 / 甲 / 靴 / 尾翼神器</b>。头 / 甲 / 靴 的传说底材是传说装备，不是神器。</p></details>' +
+    '<p>当前 ' + esc(shopBdVersionLabel()) + ' 数据中，神器（隐藏底材）仍是 24 个隐藏武器（23 个可载入神器 + 被 supporter 排除的 debug_wand），<b>全部是 weapon，没有任何头 / 甲 / 靴 / 尾翼神器</b>。头 / 甲 / 靴 的传说底材是传说装备，不是神器。</p></details>' +
     '</div>';
   html += '<div class="bdGrid">' +
     shopBdSlotIds().map(slot => shopBdSlotCardHtml(slot, shopBdGearForLoadout(draft, slot), changed.includes(slot))).join('') +

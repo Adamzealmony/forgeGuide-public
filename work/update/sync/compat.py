@@ -54,6 +54,13 @@ SAVE_SCHEMAS = {
         "legacy": {"save_version": 1, "lines_version": 3, "embers_version": 2},
         "spire": {"version": 1},
     },
+    # 1.3.1 keeps the same four schema counters and adds no new save fields.
+    # The catalog refresh adds four artifacts and changes some artifact
+    # numbers, but the save-side schema is unchanged.
+    "1.3.1": {
+        "legacy": {"save_version": 1, "lines_version": 3, "embers_version": 2},
+        "spire": {"version": 1},
+    },
 }
 
 _TOP_FIELDS = (

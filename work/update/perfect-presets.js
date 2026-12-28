@@ -240,6 +240,32 @@ function shopPerfectPresetList() {
         {base: "bloodmoon_wings", grade: 3, enhance: 0, apex: "", crest10: "", set: "bloodmoon", look: "", custom: "", lines: [], runes: []},
       ],
     },
+    {
+      id: "harvest_soulgranary",
+      name: "魂仓镰刀",
+      tag: "收割 · 镰刀弧 · 高塔",
+      desc: "1.3.1 收割/魂仓流派：4×魂仓 + 1×横扫镰刀 + 1×死神 → 7 猎首/6 群收仍锁猎首。4 猎首让词缀精英给的层数翻倍，6 猎首大镰清屏；四魂仓每层 +18% 镰刀弧（只有全局 damage_scale 按 200 层封顶）。四血税让前 200 层全伤 +4.95%/层、封顶 10.9×；收割冠给高层的攻速。武器用双膛怒吼：同套 14 符/词条下，工坊直伤模型里 1.3.1 的四把新神器（蚀日双刃 / 擎山之握 / 曲率粒子枪 / 极光天轴）都更低；曲率粒子枪的无上限膛纹只强化蓄力弹，不是魂仓镰刀乘区。四件全用 apex_amplify。",
+      recommended: [
+        {id: "bladegirl", reason: "暴击率 +6%、血契 +1；本模板用 4 暴虐、6 血契，正好利用她的暴击和血契。"},
+        {id: "hammerman", reason: "受到伤害 -5%；血税挨一次打会掉 3 层，无本命需求时更稳。"},
+        {id: "assassin", reason: "闪避次数 +1、自带刺客纹章；需要更多容错时可选。"},
+      ],
+      gear: [
+        G("twin_roar", ["sp_speed", "sp_speed", "sp_speed", "sp_speed", "sp_keen", "sp_keen"], "apex_amplify", "brutal", [
+          R("soul_granary", "swift", "level_up"), R("soul_granary", "swift", "level_up"), R("soul_granary", "swift", "level_up"), R("soul_granary", "swift", "level_up"), R("reaper", "swift", "level_up"),
+        ]),
+        Object.assign(G("kettle_helm", ["sp_speed", "sp_speed", "sp_speed", "sp_life", "sp_life", "sp_life_pct"], "apex_amplify", "blood", [
+          R("scythe_sweep", "wither", "level_up"), R("reap_crown", "wither", "level_up"), R("quick_harvest", "wither", "level_up"),
+        ]), {set: "bloodmoon"}),
+        Object.assign(G("mirror_cuirass", ["sp_speed", "sp_speed", "sp_speed", "sp_life", "sp_life", "sp_life_pct"], "apex_amplify", "blood", [
+          R("boss_trophy", "wither", "level_up"), R("soul_reap", "brutal", "level_up"), R("blood_tithe", "brutal", "level_up"),
+        ]), {set: "bloodmoon"}),
+        Object.assign(G("plate_greaves", ["sp_speed", "sp_speed", "sp_life", "sp_life", "sp_life", "sp_life_pct"], "apex_amplify", "blood", [
+          R("blood_tithe", "brutal", "level_up"), R("blood_tithe", "blood", "level_up"), R("blood_tithe", "ward", "level_up"),
+        ]), {set: "bloodmoon"}),
+        {base: "bloodmoon_wings", grade: 3, enhance: 0, apex: "", crest10: "", set: "bloodmoon", look: "", custom: "", lines: [], runes: []},
+      ],
+    },
   ];
 
   // Affix optimizer output: legal duplicates, sp_element preserved, weapon
@@ -311,6 +337,7 @@ function shopPerfectPresetList() {
     "iron_blood": "ehp",
     "extreme_engine": "dps",
     "terminal_hour": "dps",
+    "harvest_soulgranary": "dps",
   };
 
   for (const preset of presets) {

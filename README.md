@@ -1,6 +1,6 @@
 # ForgeGuide
 
-Unofficial offline guide, high-tower workshop and save workbench for **GEARSMITH** on macOS and Windows. The current release, **v1.14.3**, targets **GEARSMITH 1.3.0** (Build 27623707).
+Unofficial offline guide, high-tower workshop and save workbench for **GEARSMITH** on macOS and Windows. The current release, **v1.15.0**, targets **GEARSMITH 1.3.1** (Build 27672411).
 
 The app includes 19 guide pages (runes, legendary gear, weapon unlocks, combo resonances, crests, artifacts, wings, thralls, spire talents, sets, normal equipment, material variants and extra reference pages) and a 13-tab high-tower workshop. It reads your local save, shows the complete loadout including the fifth wing slot, and prepares validated save edits with preview, automatic backup and a read-back check. Worksite features include the Current Build editor, gear/rune forges, Evolution equipment, one-click target builds, Perfect Build templates and the live-backup restore flow.
 
@@ -9,6 +9,15 @@ The app includes 19 guide pages (runes, legendary gear, weapon unlocks, combo re
 ## Download
 
 See the [Releases](https://github.com/Adamzealmony/forgeGuide-public/releases) page for ready-to-use macOS and Windows builds and the feature guide. Release builds may include a generated offline guide snapshot; see the release notes and [NOTICE](NOTICE).
+
+## What changed in v1.15.0 (GEARSMITH 1.3.1)
+
+- **GEARSMITH 1.3.1 support**: refreshed the guide and workshop snapshot to 1.3.1: five guide groups **1265 / 140 / 28 / 85 / 47**. Four new artifacts join the loadable pool: **蚀日双刃 (eclipse_twins), 擎山之握 (mountain_grip), 曲率粒子枪 (sevensworn), 极光天轴 (worldaxis)** — artifacts 19 → **23** (gearExtras items 20 → 24; cast bits and relics 19 → 23).
+- **1.3.1 data**: the Crescent Bow rework and phase_cannon / mach_wheel numeric changes; the sniper WeaponBook text update; Harvest crest tier text now says elite / miniboss / boss enemies give at least one layer. The 415-node talent board, 43 wings and 6 sets are unchanged. Save schema counters are unchanged; 1.3.1 is added to the verified write table.
+- **New Perfect Build preset — 魂仓镰刀 (Soul Granary Scythe)**: `twin_roar` + 4× `soul_granary`, 1× `scythe_sweep`, 1× `reaper`, 4× `blood_tithe`, `reap_crown`, `quick_harvest`, `boss_trophy`, `soul_reap`; 4 bloodmoon pieces + wing; all four main pieces `apex_amplify`; 7 Hunt / 6 Swarm votes locks the Hunt branch. The included Harvest-layer estimate card separates the **uncapped** Soul Granary arc from the 200-layer global damage-scale cap: 4.95%/layer and 10.9× at 200 layers; 42,891% / 1,998× weapon damage at 200 / 1000 layers.
+- The four 1.3.1 artifacts were evaluated on the same 14-rune / gear layout; their plain-hit DPS is lower than Twin Roar (730.6 / 756.3 / 381.9 / 383.5 vs 1661.8 for the default `bladegirl` setup), so Twin Roar remains the recommended weapon.
+- **Fixes**: the qvalue parser had dropped numeric values for 13 runes (including 75 in `reaper`'s `[50,75,100]`); the catalog now falls back to fresh translated values. The Harvest estimate therefore uses 225% Reaper, not zero. 1.3.1 adds four artifact entries and the codex counts / version copy now reflect 23 artifacts.
+- **Checks**: `verify_130_sync.py` 55 passed · `verify_121_backend.py` 164 passed / 1 skipped · `verify_all_extras.py` 45/0 · `verify_codex_extra_groups.py` 68 · `verify_harvest_soulgranary.mjs` 17 · `verify_perfect_rune_filter.mjs` 111 · `verify_121_wings.mjs` 33 · `verify_rune_branches.mjs` 29.
 
 ## What changed in v1.14.3
 

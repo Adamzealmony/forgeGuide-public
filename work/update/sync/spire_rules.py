@@ -50,6 +50,11 @@ SEMANTIC_RULES["1.2.2"] = dict(SEMANTIC_RULES["1.2.1"])
 # (BASE_CRIT_CHANCE=5.0, BASE_CRIT_DAMAGE=150.0, MAX_DAMAGE_REDUCTION=40.0).
 # Verified against the token dump of the 1.3.0 scripts.
 SEMANTIC_RULES["1.3.0"] = dict(SEMANTIC_RULES["1.2.2"])
+# 1.3.1 (Build 27672411) keeps the same Apex / crest thresholds, rune effect
+# ids, and GameState combat constants as 1.3.0.  Rechecked against the
+# extracted 1.3.1 scripts before registering; Spire culling changes live in
+# SpireRun.cull_life(), not in this table.
+SEMANTIC_RULES["1.3.1"] = dict(SEMANTIC_RULES["1.3.0"])
 # Fields every registered version must provide explicitly.  The old
 # ``SEMANTIC_RULES.get(version, {})`` + ``setdefault("apexMinEnhance", 4)``
 # path silently produced 1.1.x values for any new version whose rules had not

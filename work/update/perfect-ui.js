@@ -2327,7 +2327,7 @@ function shopPerfectPresetFitRows(state) {
       '<td>' + (active ? '当前' : '<button type="button" class="perfectSmallBtn" onclick="shopPerfectSelectPreset(\'' + shopAttr(row.preset.id) + '\')">选择</button>') + '</td></tr>';
   }).join("");
   return '<div class="hint">按当前预览角色「' + esc(currentCharacter ? currentCharacter.n : state.character) +
-    '」和已勾选场景测算 9 个种子预设的默认配装（规则模式，不套用编辑草稿），按场景直伤排序；选择流派时会恢复该流派的本机草稿。排序只看直伤，不含「终焉之刻」的虚蚀核爆，不能拿它判定该流派强弱。</div>' +
+    '」和已勾选场景测算 ' + shopPerfectPresetList().length + ' 个种子预设的默认配装（规则模式，不套用编辑草稿），按场景直伤排序；选择流派时会恢复该流派的本机草稿。排序只看直伤，不含「终焉之刻」的虚蚀核爆或「魂仓镰刀」的收割弧伤，不能拿它判定该流派强弱。</div>' +
     '<table class="perfectCompare"><thead><tr><th>预设</th><th>场景直伤</th><th>EHP</th><th>共鸣数</th><th></th></tr></thead><tbody>' +
     body + '</tbody></table>';
 }
@@ -2745,9 +2745,9 @@ function shopPerfectHeaderContent(view) {
   const runeStats = shopPerfectRuneCatalogStats();
   return '<h2>完美配装 · 模板搭配 <span class="pill">' + esc(preset.name) + '</span> <span class="pill">' + esc(preset.tag) + '</span></h2>' +
     '<div class="hint">' + esc(preset.desc) + '</div>' +
-    '<div class="hint">下方 9 个预设作为默认模板：选一个模板，改底材/品质/强化/套装/词条/符文后即可写入，主要用于方便搭配装备；计算与对比只作参考。各模板的编辑会自动保存为本机草稿；若想回到原模板，点「恢复预设模板」。第 5 槽尾翼可选加入预览，默认带入当前已装备的尾翼（保留其强化等级，可在编辑区调整 0..20）；尾翼自带 2 个纹章会参与计数。' +
+    '<div class="hint">下方 ' + shopPerfectPresetList().length + ' 个预设作为默认模板：选一个模板，改底材/品质/强化/套装/词条/符文后即可写入，主要用于方便搭配装备；计算与对比只作参考。各模板的编辑会自动保存为本机草稿；若想回到原模板，点「恢复预设模板」。第 5 槽尾翼可选加入预览，默认带入当前已装备的尾翼（保留其强化等级，可在编辑区调整 0..20）；尾翼自带 2 个纹章会参与计数。' +
       (shopPerfectRecommendedLinesDiffer(state) ? ' 当前词条/roll 与本流派最新推荐不同，可在编辑区点「使用最新推荐词条」只替换装备词条。' : '') + '</div>' +
-    '<div class="hint" id="perfectMultiplierNote">注意：9 个预设中只有「终焉之刻」使用倍率符文（14 枚虚蚀/侵蚀分支：8×虚空之触 + 6×增幅终焉之刻）；其余 8 个仍是旧的非倍率组合。符文选择器可选完整 ' + esc(runeStats.total) + ' 条（含 ' + esc(runeStats.multiplier) + ' 条倍率符文、' + esc(runeStats.multiplierEffects) + ' 种不同效果，各有触发条件），但上方 DPS / 场景计算没有把倍率符文效果纳入；「终焉之刻」的核爆只看下方专用估算，需在游戏内实测。</div>' +
+    '<div class="hint" id="perfectMultiplierNote">注意：' + shopPerfectPresetList().length + ' 个预设中「终焉之刻」和「魂仓镰刀」使用倍率符文（终焉：14 枚虚蚀/侵蚀分支；魂仓：4 魂仓 + 4 血税 + 死神 + 收割冠 + 加倍收割，共 11 枚倍率符文 + 3 枚学派符文）；其余 8 个仍是旧的非倍率组合。符文选择器可选完整 ' + esc(runeStats.total) + ' 条（含 ' + esc(runeStats.multiplier) + ' 条倍率符文、' + esc(runeStats.multiplierEffects) + ' 种不同效果，各有触发条件），但上方 DPS / 场景计算没有把倍率符文效果纳入；两个专属流派的倍率伤害只看下方专用估算，需在游戏内实测。</div>' +
     '<div class="perfectPresetRow">' + view.presetRows + '</div>' +
     '<div class="perfectToolbar">' +
       '<label><input type="checkbox"' + (state.mode === "rules" ? " checked" : "") + ' onchange="shopPerfectSetMode(this.checked?\'rules\':\'tool\')">规则模式</label>' +
@@ -3750,7 +3750,7 @@ function shopPerfectTrainingDummyTraitSimulation(state, calc) {
 function shopPerfectMultiplierCoverageHtml(calc) {
   const rows = ((calc && calc.runes) || []).filter(row => row.base && row.base.type === "multiplier");
   if (!rows.length) {
-    return '<div class="hint" id="perfectMultiplierUsedNote">当前配装没有倍率符文；9 个默认模板中只有「终焉之刻」含倍率符文（可在符文选择器手动加入 ' +
+    return '<div class="hint" id="perfectMultiplierUsedNote">当前配装没有倍率符文；' + shopPerfectPresetList().length + ' 个默认模板中「终焉之刻」和「魂仓镰刀」含倍率符文（可在符文选择器手动加入 ' +
       shopPerfectRuneCatalogStats().multiplier + ' 条）。</div>';
   }
   const names = rows.slice(0, 8).map(row => row.base.n + "（Lv." + (row.level || 1) + "）").join("、");
@@ -3777,6 +3777,34 @@ function shopPerfectTerminalHourHtml(calc) {
   }
   html += '<div class="hint">未计：每次核爆同时附带的 100% 武器伤害、普通直伤、迅捷 6·鼓点的叠攻速、侵蚀裂隙额外叠层、血月 3 叠层 / 低血 4 件，以及命中丢失。攻速超过 5×基础攻速会撞 HasteTempo CAP；模板用 12 条 sp_speed 到换影匕首约 25 命中/秒。命中数按 HasteChain 的 cut 预算/主挥击模型近似（近战主挥击周期取 wait；若实战回城/贴身丢失需以游戏内为准）。</div></div>';
   return html;
+}
+
+function shopPerfectHarvestGranaryHtml(calc) {
+  const est = shopPerfectHarvestSoulGranary(calc);
+  if (!est) return "";
+  const fmt = (value, digits) => shopPerfectFmt(value, digits === undefined ? 1 : digits);
+  const branch = est.hunt ? "猎首" : (est.branch === "swarm" ? "群收" : (est.branch || "未定"));
+  return '<div id="perfectHarvestGranaryNote" style="margin-top:12px;padding:12px 14px;border:1px solid #8c7438;border-radius:10px">' +
+    '<h3>魂仓镰刀 · 收割层数估算（不计入上方 DPS）</h3>' +
+    '<div class="hint">按当前配装的符文等级、Apex 增幅、收割纹章分支与层数估算；这是「魂仓镰刀」的专属口径，不是完整配装 DPS。</div>' +
+    '<ul>' +
+    '<li><b>' + (est.huntSix ? '6 猎首' : (est.hunt ? '4 猎首' : branch + ' ' + fmt(est.harvestLevel, 0))) + '：</b>' +
+      (est.hunt ? '精英、小首领和首领的层数翻倍；' : '') +
+      (est.huntSix ? '有 2 层时终结技/满蓄力重击出大镰，每杀一只再叠 2 层。' : '') +
+      '当前分支：<b>' + esc(branch) + '</b>。</li>' +
+    '<li><b>魂仓：</b>当前合计 <b>' + fmt(est.granary, 1) + '%/层</b> 镰刀弧伤害，直接乘原始收割层数；' +
+      '镰刀弧基础 <b>' + fmt(est.arcBasePct, 0) + '%</b> 武器伤害（横扫镰刀 + 死神），所以 <b>L 层时为 ' +
+      fmt(est.arcBasePct, 0) + '% + ' + fmt(est.granary, 1) + '% × L</b>。' +
+      '到 <b>' + fmt(est.layerCap, 0) + ' 层</b>时弧伤 ' + fmt(est.arcPctAtCap, 0) + '%，乘全局增伤 ' + fmt(est.damageScaleAtCap, 2) +
+      ' = <b>' + fmt(est.effectivePctAtCap, 0) + '% 武器伤害</b>（约 ' + fmt(est.effectivePctAtCap / 100, 1) + ' 倍）。</li>' +
+    '<li><b>超过 200 层：</b>全局 damage_scale 只按前 ' + fmt(est.layerCap, 0) + ' 层封顶（当前 ' + fmt(est.damageScaleAtCap, 2) + ' 倍），' +
+      '但魂仓用的是原始 layers，仍会继续涨；1000 层时镰刀弧约 <b>' + fmt(est.effectivePctAt1000, 0) + '% 武器伤害</b>（约 ' +
+      fmt(est.effectivePctAt1000 / 100, 1) + ' 倍）。层数本身没有存储上限。</li>' +
+    '<li><b>叠层参考：</b>按已点「强敌战利」且本模板锁猎首估算，一只词缀精英约 <b>' + fmt(est.eliteLayersWithTalent, 1) +
+      ' 层</b>（3 天赋 + ' + (est.bossTrophy > 0 ? '3 首领战利 + ' : '') + fmt(est.soulReap, 0) + ' 噬魂刃，翻倍后再加加倍收割），首领约 <b>' +
+      fmt(est.bossLayersWithTalent, 1) + ' 层</b>；6 猎首大镰每杀一只再叠 <b>' + fmt(est.bigScythePerKill, 0) + '</b> 层。</li>' +
+    '</ul>' +
+    '<div class="hint">未计：暴击、易伤、血税每挨一下掉 3 层的损失、攻速/命中丢失、大镰本体伤害和武器动作。带血税时尽量别挨打；收割层数与血税掉层请以游戏内为准。</div></div>';
 }
 
 function shopPerfectSetSummaryHtml(calc) {
@@ -3814,6 +3842,7 @@ function shopPerfectSummaryContent(view) {
     shopPerfectStatsHtml(calc, state) +
     shopPerfectMultiplierCoverageHtml(calc) +
     shopPerfectTerminalHourHtml(calc) +
+    shopPerfectHarvestGranaryHtml(calc) +
     shopPerfectSetSummaryHtml(calc) +
     (() => {
       const dummy = shopPerfectTrainingDummyActionCounts(state);
@@ -3959,7 +3988,7 @@ function shopPerfectEditorGearCardsContent(view) {
 function shopPerfectEditorContent(view) {
   const ruleVersion = shopPerfectRuleVersion();
   return '<h2>编辑配装</h2>' +
-    '<div class="hint">本页默认模板为传说品质 +10、3 个普通符文孔（' + esc(ruleVersion) + ' 孔位不再随强化等级赠送）；品质、强化（按 ' + esc(ruleVersion) + ' 品质上限；传说装备与神器无上限）、阵营套装、外观、自定义名称与符文品质均可调。武器底材可选 19 把神器，选神器时自动补到 5 个符文孔（用当前符文模板填充，可自行更换）；切回普通武器时只写入前 3 个孔。纹章十在至少 +10 且有 Apex 时可选；+10 以上继续强化会保留（降到 +10 以下会清）；降低强化后，超出当前词条上限的行会保留但标记为未生效，且不会写入存档。第 5 槽尾翼可在本页加入预览（可保留当前尾翼、换任意尾翼底材/套装或移除）；尾翼为史诗品质、0 孔，可强化 +0..+20，强化不产生随机词条。底材与词条选项会随「规则模式」与底材开关变化。</div>' +
+    '<div class="hint">本页默认模板为传说品质 +10、3 个普通符文孔（' + esc(ruleVersion) + ' 孔位不再随强化等级赠送）；品质、强化（按 ' + esc(ruleVersion) + ' 品质上限；传说装备与神器无上限）、阵营套装、外观、自定义名称与符文品质均可调。武器底材可选 23 把神器，选神器时自动补到 5 个符文孔（用当前符文模板填充，可自行更换）；切回普通武器时只写入前 3 个孔。纹章十在至少 +10 且有 Apex 时可选；+10 以上继续强化会保留（降到 +10 以下会清）；降低强化后，超出当前词条上限的行会保留但标记为未生效，且不会写入存档。第 5 槽尾翼可在本页加入预览（可保留当前尾翼、换任意尾翼底材/套装或移除）；尾翼为史诗品质、0 孔，可强化 +0..+20，强化不产生随机词条。底材与词条选项会随「规则模式」与底材开关变化。</div>' +
     '<div id="perfectOptimizeBarHost">' + shopPerfectOptimizeBarHtml(view.state) + '</div>' +
     '<div id="perfectEditorTopActions">' + shopPerfectEditorTopActionsContent(view) + '</div>' +
     '<div id="perfectGearHost">' + shopPerfectEditorGearCardsContent(view) + '</div>' +

@@ -381,6 +381,16 @@ def build_catalog(
         if rune.get("k") in removed:
             continue
         meta = gem_meta.get(rune["k"], {})
+        # qvalue cannot distinguish a numeric 75 from the start of a map
+        # token inside a values array, so several runes parse as values=[].
+        # The guide's fresh payload already carries the translated numeric
+        # values; use them as the fallback instead of dropping the levels.
+        values = meta.get("values", [])
+        if not values and rune.get("v"):
+            try:
+                values = [float(value) for value in rune.get("v", [])]
+            except (TypeError, ValueError):
+                values = []
         runes[rune["k"]] = {
             "k": rune["k"],
             "n": rune["n"],
@@ -392,7 +402,7 @@ def build_catalog(
             "form": meta.get("form", ""),
             "theme": meta.get("theme", ""),
             "role": meta.get("role", ""),
-            "values": meta.get("values", []),
+            "values": values,
             "crests": meta.get("crests", []),
             "needs": meta.get("needs", []),
             "provides": meta.get("provides", []),

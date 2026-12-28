@@ -173,7 +173,7 @@ function shopPerfectEnhanceCap(gear) {
 }
 function shopPerfectRuleVersion() {
   const catalog = shopPerfectCatalog();
-  return (catalog && catalog.version) || "1.3.0";
+  return (catalog && catalog.version) || "1.3.1";
 }
 function shopPerfectWingRules() {
   const rules = shopPerfectSpire().wingRules;
@@ -602,6 +602,70 @@ function shopPerfectTerminalHour(calc) {
     normalPctPerSec: normalPct * explosionsPerSec,
     bossPctPerSec: bossPct * explosionsPerSec,
     boostedPctPerSec: boostedPct * explosionsPerSec,
+  };
+}
+
+/* ---------- 魂仓镰刀（soul_granary）专用估算 ----------
+ * 收割层数没有存储上限，但 Harvest.damage_scale 只把前 200 层算进
+ * 通用增伤；Harvest._scythe 里的 soul_granary 乘的是原始 layers，没有再
+ * min(layers, 200)。这里把这两段分开算，避免又把 200 层误当成硬上限。
+ * 未计暴击/易伤/攻速命中丢失、血税掉层和 6 猎首大镰本身。
+ */
+const SHOP_PERFECT_HARVEST_LAYER_CAP = 200;
+function shopPerfectHarvestRuneSum(calc, key) {
+  let total = 0;
+  for (const row of (calc && calc.runes) || []) {
+    if (!row || !row.rune || row.rune.key !== key || !row.base) continue;
+    const values = row.base.values || [];
+    if (!values.length) continue;
+    const level = Math.max(1, Math.min(values.length, shopPerfectNum(row.level, 1)));
+    let value = shopPerfectNum(values[level - 1], 0);
+    if (row.base.type === "multiplier" && row.gear && row.gear.apex === "apex_amplify") {
+      value *= shopPerfectNum((shopPerfectApex("apex_amplify") || {}).max, 3);
+    }
+    total += value;
+  }
+  return total;
+}
+function shopPerfectHarvestSoulGranary(calc) {
+  if (!calc || !Array.isArray(calc.runes)) return null;
+  const granary = shopPerfectHarvestRuneSum(calc, "soul_granary");
+  if (!(granary > 0)) return null;
+  const harvestLevel = Math.min(6, shopPerfectNum((calc.crestCounts || {}).harvest, 0));
+  const branch = (calc.branches && calc.branches.harvest && calc.branches.harvest.tag) || "";
+  const sweep = shopPerfectHarvestRuneSum(calc, "scythe_sweep");
+  const reaper = shopPerfectHarvestRuneSum(calc, "reaper");
+  const swarmArc = branch === "swarm" && harvestLevel >= 4;
+  if (!(sweep > 0 || swarmArc)) return null;
+  const blood = shopPerfectHarvestRuneSum(calc, "blood_tithe");
+  const quick = shopPerfectHarvestRuneSum(calc, "quick_harvest");
+  const bossTrophy = shopPerfectHarvestRuneSum(calc, "boss_trophy");
+  const soulReap = shopPerfectHarvestRuneSum(calc, "soul_reap");
+  const hunt = branch === "hunt" && harvestLevel >= 4;
+  const huntSix = hunt && harvestLevel >= 6;
+  const perLayer = 0.5 + (harvestLevel >= 2 ? 0.25 : 0) + blood;
+  const damageScaleAtCap = 1 + perLayer * SHOP_PERFECT_HARVEST_LAYER_CAP / 100;
+  const arcBasePct = (sweep > 0 ? sweep : (swarmArc ? 60 : 0)) + reaper;
+  /* 4 猎首把精英/小首领/首领的层数翻倍；6 猎首每杀一只大镰再加 2。
+   * 强敌战利（c.harvest.A）给精英的 +3 层不在配装计算里，单独按已点出计。
+   * quick_harvest 只掷一次“多 1 层”；>=100% 时按稳定 +1 计。 */
+  const quickBonus = quick >= 100 ? 1 : Math.max(0, quick) / 100;
+  const eliteLayers = (3 + (bossTrophy > 0 ? 3 : 0) + soulReap) * (hunt ? 2 : 1) + quickBonus;
+  const bossLayers = (3 + bossTrophy + soulReap) * (hunt ? 2 : 1) + quickBonus;
+  return {
+    ok: true,
+    granary, blood, quick, bossTrophy, soulReap, sweep, reaper,
+    perLayer, layerCap: SHOP_PERFECT_HARVEST_LAYER_CAP,
+    damageScaleAtCap, arcBasePct,
+    arcPctAtCap: arcBasePct + granary * SHOP_PERFECT_HARVEST_LAYER_CAP,
+    effectivePctAtCap: (arcBasePct + granary * SHOP_PERFECT_HARVEST_LAYER_CAP) * damageScaleAtCap,
+    arcPctAt1000: arcBasePct + granary * 1000,
+    effectivePctAt1000: (arcBasePct + granary * 1000) * damageScaleAtCap,
+    harvestLevel, branch, hunt, huntSix,
+    eliteLayersWithTalent: eliteLayers,
+    bossLayersWithTalent: bossLayers,
+    quickBonus,
+    bigScythePerKill: huntSix ? 2 : 0,
   };
 }
 
